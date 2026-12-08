@@ -6,6 +6,6 @@ on:
 jobs:
   slow:
     name: Large multisig tests
-    uses: paulmillr/jsbt/.github/workflows/test-custom.yml@c138efca67d90dce86a7cc22c01d6b66d193ea7a
+    uses: paulmillr/jsbt/.github/workflows/test-custom.yml@ea98cf3c7650b3bddefaffd51576587d4f66aef4
     with:
       npm-task: test:slow
