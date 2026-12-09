@@ -1,6 +1,6 @@
 {
   "name": "@scure/btc-signer",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "exports": {
     ".": "./src/index.ts",
     "./musig2.js": "./src/musig2.ts",
@@ -17,7 +17,7 @@
     "@noble/curves": "jsr:@noble/curves@2.5.0",
     "@noble/hashes": "jsr:@noble/hashes@2.5.0",
     "@scure/base": "jsr:@scure/base@2.5.1",
-    "micro-packed": "jsr:@paulmillr/micro-packed@0.11.1"
+    "micro-packed": "jsr:@paulmillr/micro-packed@0.12.0"
   },
   "publish": {
     "include": [
