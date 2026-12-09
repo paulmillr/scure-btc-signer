@@ -5,11 +5,11 @@
  * Schnorr-like x-only ECDH with public keys indistinguishable from uniformly random bytes.
  *
  * Documented in
- * [BIP324](https://github.com/bitcoin/bips/blob/master/bip-0324.mediawiki),
- * [libsecp](https://github.com/bitcoin/bitcoin/blob/master/src/secp256k1/doc/ellswift.md).
+ * {@link https://github.com/bitcoin/bips/blob/master/bip-0324.mediawiki | BIP324},
+ * {@link https://github.com/bitcoin/bitcoin/blob/master/src/secp256k1/doc/ellswift.md | libsecp}.
  *
  * SwiftEC: Shallue-van de Woestijne Indifferentiable Function to Elliptic Curves.
- * Documented in https://eprint.iacr.org/2022/759.pdf.
+ * Documented in {@link https://eprint.iacr.org/2022/759.pdf | SwiftEC paper}.
  *
  * Curve25519 & P-521 are incompatible with SwiftEC. Differences from SwiftEC:
  * * undefined inputs are remapped
@@ -22,7 +22,7 @@ import { FpIsSquare } from '@noble/curves/abstract/modular.js';
 import { concatBytes, abytes } from '@noble/curves/utils.js';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1.js';
 import { randomBytes } from '@noble/hashes/utils.js';
-import { tagSchnorr, type Bytes } from './utils.ts';
+import { tagSchnorr } from './utils.ts';
 
 // BIP324's EllSwift formulas use full secp256k1 points for priv*G and x-only ECDH
 // before exporting x coordinates or x-only bytes.
@@ -159,11 +159,11 @@ export const elligatorSwift = /* @__PURE__ */ Object.freeze({
     throw new Error('elligatorSwift: cannot decode public key');
   },
   // Generate pair (public key, secret key)
-  keygen: () => {
+  keygen: (): { privateKey: Uint8Array<ArrayBuffer>; publicKey: Uint8Array<ArrayBuffer> } => {
     // Use a subgroup-valid secp256k1 secret key, then ElligatorSwift-encode x(priv*G).
-    const privateKey: Bytes = secp256k1.utils.randomSecretKey();
+    const privateKey = secp256k1.utils.randomSecretKey();
     const p = Point.BASE.multiply(Point.Fn.fromBytes(privateKey));
-    const publicKey: Bytes = elligatorSwift.encode(p.x);
+    const publicKey = elligatorSwift.encode(p.x);
     return { privateKey, publicKey };
   },
   // Generates shared secret between a pub key and a priv key

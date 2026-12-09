@@ -1,4 +1,4 @@
-import { bech32, bech32m, type Coder, createBase58check, hex } from '@scure/base';
+import { bech32, bech32m, type BytesCoder, type Coder, createBase58check, hex } from '@scure/base';
 import { anumber } from '@noble/hashes/utils.js';
 import { abytes } from '@noble/curves/utils.js';
 import * as P from 'micro-packed';
@@ -31,7 +31,7 @@ export type P2Ret<B extends Uint8Array = Bytes> = {
 // Pay to Anchor (P2A)
 // BIP433 Pay-to-Anchor witness program bytes; the scriptPubKey is `OP_1 <0x4e73>`.
 const P2A_PROGRAM = /* @__PURE__ */ Uint8Array.from([0x4e, 0x73]);
-type OutP2AType = { type: 'p2a'; script: Bytes };
+type OutP2AType<B extends Uint8Array = Bytes> = { type: 'p2a'; script: B };
 const OutP2A: Coder<OptScript, OutP2AType | undefined> = {
   encode(from: ScriptType): OutP2AType | undefined {
     // BIP433 defines P2A as the exact OP_1 <0x4e73> scriptPubKey.
@@ -53,7 +53,7 @@ const OutP2A: Coder<OptScript, OutP2AType | undefined> = {
 };
 
 // Public Key (P2PK)
-type OutPKType = { type: 'pk'; pubkey: Bytes };
+type OutPKType<B extends Uint8Array = Bytes> = { type: 'pk'; pubkey: B };
 /** Optional parsed script result used by output-script coders. */
 export type OptScript = ScriptType | undefined;
 
@@ -89,7 +89,7 @@ const OutPK: Coder<OptScript, OutPKType | undefined> = {
 };
 
 // Public Key Hash (P2PKH)
-type OutPKHType = { type: 'pkh'; hash: Bytes };
+type OutPKHType<B extends Uint8Array = Bytes> = { type: 'pkh'; hash: B };
 const OutPKH: Coder<OptScript, OutPKHType | undefined> = {
   encode(from: ScriptType): OutPKHType | undefined {
     if (from.length !== 5 || from[0] !== 'DUP' || from[1] !== 'HASH160' || !u.isBytes(from[2]))
@@ -108,7 +108,7 @@ const OutPKH: Coder<OptScript, OutPKHType | undefined> = {
       : undefined) as OptScript,
 };
 // Script Hash (P2SH)
-type OutSHType = { type: 'sh'; hash: Bytes };
+type OutSHType<B extends Uint8Array = Bytes> = { type: 'sh'; hash: B };
 const OutSH: Coder<OptScript, OutSHType | undefined> = {
   encode(from: ScriptType): OutSHType | undefined {
     if (from.length !== 3 || from[0] !== 'HASH160' || !u.isBytes(from[1]) || from[2] !== 'EQUAL')
@@ -125,7 +125,7 @@ const OutSH: Coder<OptScript, OutSHType | undefined> = {
 };
 
 // Witness Script Hash (P2WSH)
-type OutWSHType = { type: 'wsh'; hash: Bytes };
+type OutWSHType<B extends Uint8Array = Bytes> = { type: 'wsh'; hash: B };
 const OutWSH: Coder<OptScript, OutWSHType | undefined> = {
   encode(from: ScriptType): OutWSHType | undefined {
     if (from.length !== 2 || from[0] !== 0 || !u.isBytes(from[1])) return;
@@ -141,7 +141,7 @@ const OutWSH: Coder<OptScript, OutWSHType | undefined> = {
 };
 
 // Witness Public Key Hash (P2WPKH)
-type OutWPKHType = { type: 'wpkh'; hash: Bytes };
+type OutWPKHType<B extends Uint8Array = Bytes> = { type: 'wpkh'; hash: B };
 const OutWPKH: Coder<OptScript, OutWPKHType | undefined> = {
   encode(from: ScriptType): OutWPKHType | undefined {
     if (from.length !== 2 || from[0] !== 0 || !u.isBytes(from[1])) return;
@@ -158,7 +158,7 @@ const OutWPKH: Coder<OptScript, OutWPKHType | undefined> = {
 };
 
 // Multisig (P2MS)
-type OutMSType = { type: 'ms'; pubkeys: Bytes[]; m: number };
+type OutMSType<B extends Uint8Array = Bytes> = { type: 'ms'; pubkeys: B[]; m: number };
 const OutMS: Coder<OptScript, OutMSType | undefined> = {
   encode(from: ScriptType): OutMSType | undefined {
     const last = from.length - 1;
@@ -187,7 +187,7 @@ const OutMS: Coder<OptScript, OutMSType | undefined> = {
       : undefined) as OptScript,
 };
 // Taproot (P2TR)
-type OutTRType = { type: 'tr'; pubkey: Bytes };
+type OutTRType<B extends Uint8Array = Bytes> = { type: 'tr'; pubkey: B };
 const OutTR: Coder<OptScript, OutTRType | undefined> = {
   encode(from: ScriptType): OutTRType | undefined {
     // BIP141 witness programs are `OP_0..OP_16` followed by a direct 2..40-byte push.
@@ -207,7 +207,7 @@ const OutTR: Coder<OptScript, OutTRType | undefined> = {
 };
 
 // Taproot N-of-N multisig (P2TR_NS)
-type OutTRNSType = { type: 'tr_ns'; pubkeys: Bytes[] };
+type OutTRNSType<B extends Uint8Array = Bytes> = { type: 'tr_ns'; pubkeys: B[] };
 const OutTRNS: Coder<OptScript, OutTRNSType | undefined> = {
   encode(from: ScriptType): OutTRNSType | undefined {
     const last = from.length - 1;
@@ -243,7 +243,7 @@ const OutTRNS: Coder<OptScript, OutTRNSType | undefined> = {
 };
 
 // Taproot M-of-N Multisig (P2TR_MS)
-type OutTRMSType = { type: 'tr_ms'; pubkeys: Bytes[]; m: number };
+type OutTRMSType<B extends Uint8Array = Bytes> = { type: 'tr_ms'; pubkeys: B[]; m: number };
 const OutTRMS: Coder<OptScript, OutTRMSType | undefined> = {
   encode(from: ScriptType): OutTRMSType | undefined {
     const last = from.length - 1;
@@ -280,7 +280,7 @@ const OutTRMS: Coder<OptScript, OutTRMSType | undefined> = {
 };
 
 // Unknown output type
-type OutUnknownType = { type: 'unknown'; script: Bytes };
+type OutUnknownType<B extends Uint8Array = Bytes> = { type: 'unknown'; script: B };
 const OutUnknown: Coder<OptScript, OutUnknownType | undefined> = {
   encode(from: ScriptType): OutUnknownType | undefined {
     // This is the catch-all fallback for scripts no structured coder recognized,
@@ -446,7 +446,33 @@ export const _WitnessOutScript: OutScriptType = /* @__PURE__ */ (() =>
       },
     })
   ))() as OutScriptType;
-type AddressValue = NonNullable<ReturnType<OutScriptType['decode']>>;
+type AddressValue<B extends Uint8Array = Bytes> =
+  | OutP2AType<B>
+  | OutPKType<B>
+  | OutPKHType<B>
+  | OutSHType<B>
+  | OutWSHType<B>
+  | OutWPKHType<B>
+  | OutMSType<B>
+  | OutTRType<B>
+  | OutTRNSType<B>
+  | OutTRMSType<B>
+  | OutUnknownType<B>;
+/** Address coder that accepts broad byte inputs and decodes into ArrayBuffer-backed bytes. */
+export interface AddressCoder extends P.Coder<AddressValue, string> {
+  /**
+   * Encodes an output descriptor into an address string.
+   * @param from - Output descriptor to encode.
+   * @returns Address for the configured network.
+   */
+  encode(from: AddressValue): string;
+  /**
+   * Decodes an address string into an output descriptor.
+   * @param address - Address to decode.
+   * @returns Output descriptor with freshly allocated byte fields.
+   */
+  decode(address: string): AddressValue<Uint8Array<ArrayBuffer>>;
+}
 type OutScriptValue = AddressValue | undefined;
 
 // Basic sanity check for scripts
@@ -1430,8 +1456,8 @@ export function getAddress(
 
 // BIP67 defines canonical multisig ordering only for compressed pubkeys; this helper still sorts
 // raw bytes generically, and higher-level callers may accept uncompressed participants for compat.
-export const _sortPubkeys = (pubkeys: Bytes[]): Bytes[] =>
-  Array.from(pubkeys).sort(u.compareBytes) as Bytes[];
+export const _sortPubkeys = <T extends Bytes = Bytes>(pubkeys: T[]): T[] =>
+  Array.from(pubkeys).sort(u.compareBytes);
 
 /**
  * Builds a classic M-of-N multisig output, wrapped in P2SH or P2WSH.
@@ -1533,7 +1559,7 @@ function formatKey(hashed: Bytes, prefix: number[]): string {
  * coder.encode(new Uint8Array(32).fill(1));
  * ```
  */
-export function WIF(network: BTC_NETWORK = NETWORK): Coder<Bytes, string> {
+export function WIF(network: BTC_NETWORK = NETWORK): BytesCoder {
   return {
     encode(privKey: Bytes) {
       // Compressed WIF is exactly 32 private-key bytes plus the 0x01 suffix; shorter or longer
@@ -1542,14 +1568,14 @@ export function WIF(network: BTC_NETWORK = NETWORK): Coder<Bytes, string> {
       const compressed = u.concatBytes(privKey, new Uint8Array([0x01]));
       return formatKey(compressed.subarray(0, 33), [network.wif]);
     },
-    decode(wif: string): Bytes {
+    decode(wif: string): Uint8Array<ArrayBuffer> {
       let parsed = base58check.decode(wif);
       if (parsed[0] !== network.wif) throw new Error('Wrong WIF prefix');
       parsed = parsed.subarray(1);
       // Check what it is. Compressed flag?
       if (parsed.length !== 33) throw new Error('Wrong WIF length');
       if (parsed[32] !== 0x01) throw new Error('Wrong WIF postfix');
-      return parsed.subarray(0, -1) as Bytes;
+      return parsed.subarray(0, -1);
     },
   };
 }
@@ -1568,7 +1594,7 @@ export function WIF(network: BTC_NETWORK = NETWORK): Coder<Bytes, string> {
  * coder.encode(p2wpkh(pubECDSA(randomPrivateKeyBytes())));
  * ```
  */
-export function Address(network: BTC_NETWORK = NETWORK): P.Coder<AddressValue, string> {
+export function Address(network: BTC_NETWORK = NETWORK): AddressCoder {
   u.validateObject(network as Record<string, any>, {}, {}, 'network');
   return {
     encode(from: AddressValue): string {
@@ -1584,7 +1610,7 @@ export function Address(network: BTC_NETWORK = NETWORK): P.Coder<AddressValue, s
       else if (type === 'sh') return formatKey(from.hash, [network.scriptHash]);
       throw new Error(`Unknown address type=${type}`);
     },
-    decode(address: string): AddressValue {
+    decode(address: string): AddressValue<Uint8Array<ArrayBuffer>> {
       u.astring(address, 'address');
       if (address.length < 14 || address.length > 74) throw new Error('Invalid address length');
       // Bech32
@@ -1602,13 +1628,14 @@ export function Address(network: BTC_NETWORK = NETWORK): P.Coder<AddressValue, s
         const [version, ...program] = res.words;
         const data = bech32.fromWords(program);
         validateWitness(version, data);
-        if (version === 0 && data.length === 32) return { type: 'wsh', hash: data } as AddressValue;
-        else if (version === 0 && data.length === 20)
-          return { type: 'wpkh', hash: data } as AddressValue;
-        else if (version === 1 && data.length === 32)
-          return { type: 'tr', pubkey: data } as AddressValue;
+        if (version === 0 && data.length === 32) return { type: 'wsh', hash: data };
+        else if (version === 0 && data.length === 20) return { type: 'wpkh', hash: data };
+        else if (version === 1 && data.length === 32) return { type: 'tr', pubkey: data };
         else if (version === 1 && u.equalBytes(data, P2A_PROGRAM))
-          return { type: 'p2a', script: Script.encode([1, data]) } as AddressValue;
+          return {
+            type: 'p2a',
+            script: Script.encode([1, data]) as Uint8Array<ArrayBuffer>,
+          };
         // Future witness versions can still be valid addresses, but this helper
         // only returns typed descriptors for recognized v0, taproot and P2A templates.
         else throw new Error('Unknown witness program');
@@ -1617,12 +1644,12 @@ export function Address(network: BTC_NETWORK = NETWORK): P.Coder<AddressValue, s
       if (data.length !== 21) throw new Error('Invalid base58 address');
       // Pay To Public Key Hash
       if (data[0] === network.pubKeyHash) {
-        return { type: 'pkh', hash: data.slice(1) } as AddressValue;
+        return { type: 'pkh', hash: data.slice(1) };
       } else if (data[0] === network.scriptHash) {
         return {
           type: 'sh',
           hash: data.slice(1),
-        } as AddressValue;
+        };
       }
       throw new Error(`Invalid address prefix=${data[0]}`);
     },

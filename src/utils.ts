@@ -299,16 +299,16 @@ export type PubT = ValueOf<typeof PubT>;
  * validatePubkey(pubECDSA(randomPrivateKeyBytes()), PubT.ecdsa);
  * ```
  */
-export function validatePubkey(pub: Bytes, type: PubT): Bytes {
+export function validatePubkey<T extends Bytes = Bytes>(pub: T, type: PubT): T {
   const len = pub.length;
   if (type === PubT.ecdsa) {
     if (len === 32) throw new RangeError('Expected non-Schnorr key');
     Point.fromBytes(pub); // does assertValidity
-    return pub as Bytes;
+    return pub;
   } else if (type === PubT.schnorr) {
     if (len !== 32) throw new RangeError('Expected 32-byte Schnorr key');
     schnorr.utils.lift_x(bytesToNumberBE(pub));
-    return pub as Bytes;
+    return pub;
   } else {
     throw new TypeError('Unknown key type');
   }

@@ -205,12 +205,12 @@ function isZero(point: Point): boolean {
  * ]);
  * ```
  */
-export function sortKeys(publicKeys: Uint8Array[]): Uint8Array[] {
+export function sortKeys<T extends Uint8Array = Uint8Array>(publicKeys: T[]): T[] {
   // BIP327 KeySort is defined for non-empty signer-key lists, and this helper returns a sorted copy
   // so callers do not lose their original participant ordering as a side effect of key aggregation.
   abytesArray(publicKeys, PUBKEY_LEN);
   if (!publicKeys.length) throw new RangeError('sortKeys: expected non-empty signer key list');
-  return Array.from(publicKeys).sort(compareBytes) as Uint8Array[];
+  return Array.from(publicKeys).sort(compareBytes);
 }
 
 // Finds second distinct key (to make coefficient 1)
@@ -223,11 +223,11 @@ function getSecondKey(publicKeys: Uint8Array[]): Uint8Array {
   return ZERO as Uint8Array;
 }
 
-function keyAggL(publicKeys: Uint8Array[]): Uint8Array {
+function keyAggL(publicKeys: Uint8Array[]): Uint8Array<ArrayBuffer> {
   // BIP327 HashKeys hashes keys in the caller-provided order. Run KeySort first when
   // the surrounding protocol requires the canonical lexicographic participant ordering.
   abytesArray(publicKeys, PUBKEY_LEN);
-  return taggedHash('KeyAgg list', ...publicKeys) as Uint8Array;
+  return taggedHash('KeyAgg list', ...publicKeys);
 }
 
 function keyAggCoeffInternal(
@@ -337,14 +337,14 @@ export function keyAggExport(ctx: ReturnType<typeof keyAggregate>): Uint8Array<A
   return pointToBytes(ctx.aggPublicKey);
 }
 
-function aux(secret: Uint8Array, rand: Uint8Array): Uint8Array {
+function aux(secret: Uint8Array, rand: Uint8Array): Uint8Array<ArrayBuffer> {
   // BIP327 NonceGen and DeterministicSign blind the caller-provided 32-byte randomness with
   // hash_MuSig/aux(rand) before hashing the session inputs into nonce scalars.
   const rand2 = taggedHash('MuSig/aux', rand);
   if (secret.length !== rand2.length) throw new Error('Cannot XOR arrays of different lengths');
   const res = new Uint8Array(secret.length);
   for (let i = 0; i < secret.length; i++) res[i] = secret[i] ^ rand2[i];
-  return res as Uint8Array;
+  return res;
 }
 
 const nonceHash = (
@@ -623,7 +623,7 @@ export class Session {
    * @throws If the input is invalid, such as wrong array sizes,
    * invalid nonce, or invalid secret key. {@link Error}
    */
-  sign(secretNonce: Uint8Array, secret: Uint8Array, fastSign = false): Uint8Array {
+  sign(secretNonce: Uint8Array, secret: Uint8Array, fastSign = false): Uint8Array<ArrayBuffer> {
     abytes(secret, 32);
     if (typeof fastSign !== 'boolean') throw new TypeError('expected boolean');
     const { Q, gAcc, b, R, e } = this;
