@@ -5,11 +5,11 @@
  * Schnorr-like x-only ECDH with public keys indistinguishable from uniformly random bytes.
  *
  * Documented in
- * [BIP324](https://github.com/bitcoin/bips/blob/master/bip-0324.mediawiki),
- * [libsecp](https://github.com/bitcoin/bitcoin/blob/master/src/secp256k1/doc/ellswift.md).
+ * {@link https://github.com/bitcoin/bips/blob/master/bip-0324.mediawiki | BIP324},
+ * {@link https://github.com/bitcoin/bitcoin/blob/master/src/secp256k1/doc/ellswift.md | libsecp}.
  *
  * SwiftEC: Shallue-van de Woestijne Indifferentiable Function to Elliptic Curves.
- * Documented in https://eprint.iacr.org/2022/759.pdf.
+ * Documented in {@link https://eprint.iacr.org/2022/759.pdf | SwiftEC paper}.
  *
  * Curve25519 & P-521 are incompatible with SwiftEC. Differences from SwiftEC:
  * * undefined inputs are remapped
@@ -22,7 +22,7 @@ import { FpIsSquare } from '@noble/curves/abstract/modular.js';
 import { concatBytes, abytes } from '@noble/curves/utils.js';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1.js';
 import { randomBytes } from '@noble/hashes/utils.js';
-import { tagSchnorr, type Bytes } from './utils.ts';
+import { tagSchnorr } from './utils.ts';
 
 // BIP324's EllSwift formulas use full secp256k1 points for priv*G and x-only ECDH
 // before exporting x coordinates or x-only bytes.
@@ -107,7 +107,7 @@ export const elligatorSwift = /* @__PURE__ */ Object.freeze({
   // Encode public key (point or x coordinate bigint) into 64-byte pseudorandom encoding
   // BIP324 samples encodings for x(P), so callers must pass a curve X coordinate in 0..p-1;
   // without an explicit guard, the field helpers below interpret out-of-range x modulo p.
-  encode: (x: bigint): Uint8Array => {
+  encode: (x: bigint): Uint8Array<ArrayBuffer> => {
     // BIP324 XSwiftEC uses field elements in `0..p-1`, and ellswift_create passes `XElligatorSwift(x(P))`,
     // so encode() must reject out-of-range x instead of silently reducing a different bigint modulo p.
     if (!Fp.isValid(x))
@@ -127,11 +127,11 @@ export const elligatorSwift = /* @__PURE__ */ Object.freeze({
       const ellCase = randomBytes(1)[0] & 7; // [0..8)
       const t = elligatorSwift._inv(x, u, ellCase);
       if (!t) continue;
-      return concatBytes(Fp.toBytes(u), Fp.toBytes(t)) as Uint8Array;
+      return concatBytes(Fp.toBytes(u), Fp.toBytes(t));
     }
   },
   // Decode elligatorSwift point to xonly
-  decode: (data: Uint8Array): Uint8Array => {
+  decode: (data: Uint8Array): Uint8Array<ArrayBuffer> => {
     const _data = abytes(data, 64, 'data');
     // BIP324 interprets both 32-byte halves as integers modulo p before the
     // XSwiftEC remaps below, so arbitrary 64-byte inputs are valid here.
@@ -149,32 +149,32 @@ export const elligatorSwift = /* @__PURE__ */ Object.freeze({
     const y = Fp.div(Fp.add(x, t), Fp.mul(MINUS_3_SQRT, u));
     // try different cases
     let res = Fp.add(u, Fp.mul(Fp.mul(y, y), _4n)); // u + 4 * Y ** 2,
-    if (isValidX(res)) return Fp.toBytes(res) as Uint8Array;
+    if (isValidX(res)) return Fp.toBytes(res);
     // X / Y is shared by the remaining candidates; computing it once saves an inversion.
     const xDivY = Fp.div(x, y);
     res = Fp.mul(Fp.sub(Fp.neg(xDivY), u), INV_2); // (-X / Y - u) / 2
-    if (isValidX(res)) return Fp.toBytes(res) as Uint8Array;
+    if (isValidX(res)) return Fp.toBytes(res);
     res = Fp.mul(Fp.sub(xDivY, u), INV_2); // (X / Y - u) / 2
-    if (isValidX(res)) return Fp.toBytes(res) as Uint8Array;
+    if (isValidX(res)) return Fp.toBytes(res);
     throw new Error('elligatorSwift: cannot decode public key');
   },
   // Generate pair (public key, secret key)
-  keygen: () => {
+  keygen: (): { privateKey: Uint8Array<ArrayBuffer>; publicKey: Uint8Array<ArrayBuffer> } => {
     // Use a subgroup-valid secp256k1 secret key, then ElligatorSwift-encode x(priv*G).
-    const privateKey: Bytes = secp256k1.utils.randomSecretKey();
+    const privateKey = secp256k1.utils.randomSecretKey();
     const p = Point.BASE.multiply(Point.Fn.fromBytes(privateKey));
-    const publicKey: Bytes = elligatorSwift.encode(p.x);
+    const publicKey = elligatorSwift.encode(p.x);
     return { privateKey, publicKey };
   },
   // Generates shared secret between a pub key and a priv key
-  getSharedSecret: (privateKeyA: Uint8Array, publicKeyB: Uint8Array): Bytes => {
+  getSharedSecret: (privateKeyA: Uint8Array, publicKeyB: Uint8Array): Uint8Array<ArrayBuffer> => {
     // decode() accepts arbitrary 64-byte ElligatorSwift encodings, but the private scalar
     // here still follows the usual secp256k1 subgroup-secret domain (1..n-1).
     const pub = elligatorSwift.decode(publicKeyB);
     const priv = abytes(privateKeyA, 32, 'privKey');
     const point = schnorr.utils.lift_x(Fp.fromBytes(pub));
     const d = Fn.fromBytes(priv);
-    return Fp.toBytes(point.multiply(d).x) as Bytes;
+    return Fp.toBytes(point.multiply(d).x);
   },
   // BIP324 shared secret
   getSharedSecretBip324: (
@@ -182,7 +182,7 @@ export const elligatorSwift = /* @__PURE__ */ Object.freeze({
     publicKeyTheirs: Uint8Array,
     publicKeyOurs: Uint8Array,
     initiating: boolean
-  ): Uint8Array => {
+  ): Uint8Array<ArrayBuffer> => {
     // BIP324 Shared secret computation hashes "the exactly 64-byte public keys'
     // encodings sent over the wire", so both ElligatorSwift inputs must be 64 bytes here.
     // Initiator/responder ordering decides the hash-input order, so require a real boolean
@@ -193,6 +193,6 @@ export const elligatorSwift = /* @__PURE__ */ Object.freeze({
     const theirs = abytes(publicKeyTheirs, 64, 'publicKeyTheirs');
     const ecdhPoint = elligatorSwift.getSharedSecret(privateKeyOurs, theirs);
     const pubs = initiating ? [ours, theirs] : [theirs, ours];
-    return tagSchnorr('bip324_ellswift_xonly_ecdh', ...pubs, ecdhPoint) as Uint8Array;
+    return tagSchnorr('bip324_ellswift_xonly_ecdh', ...pubs, ecdhPoint);
   },
 });

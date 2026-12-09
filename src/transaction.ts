@@ -1073,7 +1073,7 @@ export class Transaction {
   // required PSBT version without mutating the frozen transaction options object.
   toPSBT(
     PSBTVersion: number | undefined = this.global.version || this.opts.PSBTVersion
-  ): Uint8Array {
+  ): Uint8Array<ArrayBuffer> {
     if (PSBTVersion !== undefined) anumber(PSBTVersion, 'PSBTVersion');
     if (PSBTVersion !== 0 && PSBTVersion !== 2)
       throw new Error(`Wrong PSBT version=${PSBTVersion}`);
@@ -1164,9 +1164,11 @@ export class Transaction {
     // explicit counts for both map arrays and does not use this compatibility encoding.
     if (this.opts.bip174jsCompat && PSBTVersion === 0 && !outputs.length) outputs.push({});
     const raw = { global, inputs, outputs };
-    return PSBTVersion === 0
-      ? psbt.RawPSBTV0.encode(raw as Parameters<typeof psbt.RawPSBTV0.encode>[0])
-      : psbt.RawPSBTV2.encode(raw as Parameters<typeof psbt.RawPSBTV2.encode>[0]);
+    return (
+      PSBTVersion === 0
+        ? psbt.RawPSBTV0.encode(raw as Parameters<typeof psbt.RawPSBTV0.encode>[0])
+        : psbt.RawPSBTV2.encode(raw as Parameters<typeof psbt.RawPSBTV2.encode>[0])
+    ) as Uint8Array<ArrayBuffer>;
   }
 
   // BIP370 lockTime (https://github.com/bitcoin/bips/blob/master/bip-0370.mediawiki#determining-lock-time)
@@ -1323,7 +1325,7 @@ export class Transaction {
   get vsize(): number {
     return toVsize(this.weight);
   }
-  toBytes(withScriptSig = false, withWitness = false): Uint8Array {
+  toBytes(withScriptSig = false, withWitness = false): Uint8Array<ArrayBuffer> {
     return RawTx.encode({
       version: this.version,
       lockTime: this.lockTime,
@@ -1334,9 +1336,9 @@ export class Transaction {
       outputs: this.outputs.map(outputBeforeSign),
       witnesses: this.inputs.map((i) => i.finalScriptWitness || []),
       segwitFlag: withWitness && this.hasWitnesses,
-    });
+    }) as Uint8Array<ArrayBuffer>;
   }
-  get unsignedTx(): Bytes {
+  get unsignedTx(): Uint8Array<ArrayBuffer> {
     return this.toBytes(false, false);
   }
   get hex(): string {
@@ -1618,7 +1620,7 @@ export class Transaction {
     prevOutScript: Bytes,
     hashType: number,
     amount: bigint
-  ): Uint8Array {
+  ): Uint8Array<ArrayBuffer> {
     // BIP143 serializes txTo.vin[nIn].prevout and txTo.vin[nIn].nSequence, so reject an invalid
     // nIn explicitly instead of leaking a later undefined-input TypeError from inputs[idx].
     anumber(idx, 'idx');
@@ -1660,7 +1662,7 @@ export class Transaction {
     leafScript?: Bytes,
     leafVer = 0xc0,
     annex?: Bytes
-  ): Uint8Array {
+  ): Uint8Array<ArrayBuffer> {
     // BIP341 SigMsg commits either to input_index or to the selected input's outpoint/amount/script/
     // sequence under ANYONECANPAY, so reject an invalid index explicitly instead of hashing a
     // nonexistent input or leaking a later integer-encoding RangeError for negative idx.
@@ -2132,7 +2134,7 @@ export class Transaction {
   finalize(): void {
     for (let i = 0; i < this.inputs.length; i++) this.finalizeIdx(i);
   }
-  extract(): Uint8Array {
+  extract(): Uint8Array<ArrayBuffer> {
     if (!this.isFinal) throw new Error('Transaction has unfinalized inputs');
     if (!this.outputs.length) throw new Error('Transaction has no outputs');
     if (this.fee < _0n) throw new Error('Outputs spends more than inputs amount');
@@ -2325,14 +2327,14 @@ export class Transaction {
  * PSBTCombine([psbt, psbt]);
  * ```
  */
-export function PSBTCombine(psbts: Bytes[], opts: TxOpts = {}): Bytes {
+export function PSBTCombine(psbts: Bytes[], opts: TxOpts = {}): Uint8Array<ArrayBuffer> {
   if (!psbts || !Array.isArray(psbts) || !psbts.length)
     throw new Error('PSBTCombine: wrong PSBT list');
   // Options affect both map cleanup during combination and the encoding of the returned PSBT.
   const combineOpts = opts as TxOpts;
   const tx = Transaction.fromPSBT(psbts[0], combineOpts);
   for (let i = 1; i < psbts.length; i++) tx.combine(Transaction.fromPSBT(psbts[i], tx.opts));
-  return tx.toPSBT(combineOpts.PSBTVersion) as Bytes;
+  return tx.toPSBT(combineOpts.PSBTVersion);
 }
 
 // Copy-pasted from bip32 derive, maybe do something like 'bip32.parsePath'?

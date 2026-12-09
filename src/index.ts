@@ -40,10 +40,10 @@ export { filterTaproot, selectUTXO } from './utxo.ts';
 // Convenience subset; import from `./utils.ts` when you need the full helper surface.
 export const utils: Readonly<{
   isBytes: (a: unknown) => a is Uint8Array;
-  concatBytes: (...arrays: Uint8Array[]) => Uint8Array;
+  concatBytes: (...arrays: Uint8Array[]) => Uint8Array<ArrayBuffer>;
   compareBytes: typeof compareBytes;
-  pubSchnorr: (priv: Uint8Array) => Uint8Array;
-  randomPrivateKeyBytes: () => Uint8Array;
+  pubSchnorr: (priv: Uint8Array) => Uint8Array<ArrayBuffer>;
+  randomPrivateKeyBytes: () => Uint8Array<ArrayBuffer>;
   taprootTweakPubkey: typeof taprootTweakPubkey;
 }> = /* @__PURE__ */ (() =>
   Object.freeze({
