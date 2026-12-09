@@ -1,5 +1,11 @@
 # Changelog for scure-btc-signer
 
+## 2.5.0 (2026-12-09)
+
+- Massively simplify types. **Requires typescript 5.7+.** All input and return types
+  have dropped temporary TArg / TRet wrappers, which ensured work on older typescript 5.6.
+- Upgrade noble-hashes and noble-curves to 2.5.0
+
 ## 2.4.1 (2026-08-29)
 
 - Upgrade micro-packed to 0.11.1
