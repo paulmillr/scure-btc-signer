@@ -13,11 +13,11 @@ import { type BTC_NETWORK, type Bytes, NETWORK } from './utils.ts';
 // - generate address/output/redeem from user input
 // P2ret represents generic interface for all p2* methods
 /** Common shape returned by payment helper constructors. */
-export type P2Ret = {
+export type P2Ret<B extends Uint8Array = Bytes> = {
   /** Payment-script tag such as `pkh`, `wpkh`, or `tr`. */
   type: string;
   /** Serialized output script for the payment descriptor. */
-  script: Bytes;
+  script: B;
   /** Encoded address when the script has a standard address form. */
   address?: string;
   /** Redeem script for wrapped script-hash descriptors. */
@@ -25,7 +25,7 @@ export type P2Ret = {
   /** Witness script for SegWit script-hash descriptors. */
   witnessScript?: Bytes;
   /** Hash committed by the output script when applicable. */
-  hash?: Bytes;
+  hash?: B;
 };
 
 // Pay to Anchor (P2A)
@@ -544,7 +544,7 @@ export type P2PK = {
   /** Payment-script tag for pay-to-public-key outputs. */
   type: 'pk';
   /** Serialized `pubkey CHECKSIG` script. */
-  script: Bytes;
+  script: Uint8Array<ArrayBuffer>;
 };
 /**
  * Builds a pay-to-public-key script.
@@ -574,11 +574,11 @@ export type P2PKH = {
   /** Payment-script tag for pay-to-public-key-hash outputs. */
   type: 'pkh';
   /** Serialized P2PKH script. */
-  script: Bytes;
+  script: Uint8Array<ArrayBuffer>;
   /** Base58Check address for the descriptor. */
   address: string;
   /** HASH160 committed by the script. */
-  hash: Bytes;
+  hash: Uint8Array<ArrayBuffer>;
 };
 /**
  * Builds a P2PKH output from a public key.
@@ -612,11 +612,11 @@ export type P2SHBase = {
   /** Child script wrapped by the P2SH output. */
   redeemScript: Bytes;
   /** Serialized P2SH script. */
-  script: Bytes;
+  script: Uint8Array<ArrayBuffer>;
   /** Base58Check address for the descriptor. */
   address: string;
   /** HASH160 committed by the script. */
-  hash: Bytes;
+  hash: Uint8Array<ArrayBuffer>;
 };
 /** P2SH descriptor with an embedded witness script. */
 export type P2SHWithWitness = P2SHBase & { witnessScript: Bytes };
@@ -709,11 +709,11 @@ export type P2WSH = {
   /** Child script committed by the witness program. */
   witnessScript: Bytes;
   /** Serialized P2WSH script. */
-  script: Bytes;
+  script: Uint8Array<ArrayBuffer>;
   /** Bech32 address for the descriptor. */
   address: string;
   /** SHA256 committed by the witness program. */
-  hash: Bytes;
+  hash: Uint8Array<ArrayBuffer>;
 };
 /**
  * Wraps a child script inside native SegWit P2WSH.
@@ -759,11 +759,11 @@ export type P2WPKH = {
   /** Payment-script tag for pay-to-witness-public-key-hash outputs. */
   type: 'wpkh';
   /** Serialized P2WPKH script. */
-  script: Bytes;
+  script: Uint8Array<ArrayBuffer>;
   /** Bech32 address for the descriptor. */
   address: string;
   /** HASH160 committed by the witness program. */
-  hash: Bytes;
+  hash: Uint8Array<ArrayBuffer>;
 };
 /**
  * Builds a native SegWit P2WPKH output from a public key.
@@ -800,7 +800,7 @@ export type P2MS = {
   /** Payment-script tag for bare multisig outputs. */
   type: 'ms';
   /** Serialized bare multisig script. */
-  script: Bytes;
+  script: Uint8Array<ArrayBuffer>;
 };
 /**
  * Builds a bare multisig script.
@@ -887,23 +887,23 @@ function checkTaprootScript(
 }
 
 /** Taproot key-path descriptor. */
-export type P2TR = {
+export type P2TR<B extends Uint8Array = Uint8Array<ArrayBuffer>> = {
   /** Payment-script tag for taproot outputs. */
   type: 'tr';
   /** Serialized v1 witness-program script. */
-  script: Bytes;
+  script: B;
   /** Bech32m address for the descriptor. */
   address: string;
   /** Tweaked x-only output key committed by the address and script. */
-  tweakedPubkey: Bytes;
+  tweakedPubkey: B;
   /** Internal x-only taproot key before tweaking. */
   tapInternalKey: Bytes;
 };
 /** Taproot descriptor with a script tree attached. */
-export type P2TR_TREE = P2TR & {
-  tapMerkleRoot: Bytes;
+export type P2TR_TREE<B extends Uint8Array = Uint8Array<ArrayBuffer>> = P2TR<B> & {
+  tapMerkleRoot: B;
   tapLeafScript: TransactionInput['tapLeafScript'];
-  leaves: TaprootLeaf[];
+  leaves: TaprootLeaf<B>[];
 };
 
 /** Node accepted when constructing a taproot script tree. */
@@ -911,7 +911,7 @@ export type TaprootNode = {
   script: Bytes | string;
   leafVersion?: number;
   weight?: number;
-} & Partial<P2TR_TREE>;
+} & Partial<P2TR_TREE<Bytes>>;
 /** Recursive taproot tree input. */
 export type TaprootScriptTree = TaprootNode | TaprootScriptTree[];
 /** Flat list of weighted taproot leaves. */
@@ -972,7 +972,7 @@ export function taprootListToTree(taprootList: TaprootScriptList): TaprootScript
 }
 
 /** Taproot leaf with its merkle path. */
-export type TaprootLeaf = {
+export type TaprootLeaf<B extends Uint8Array = Uint8Array<ArrayBuffer>> = {
   /** Leaf marker inside the annotated taproot tree. */
   type: 'leaf';
   /** Tapleaf version committed by the merkle tree. */
@@ -980,9 +980,9 @@ export type TaprootLeaf = {
   /** Serialized leaf script. */
   script: Bytes;
   /** Tagged tapleaf hash for the script and version. */
-  hash: Bytes;
+  hash: B;
   /** Merkle path hashes required for script-path spending. */
-  path: Bytes[];
+  path: B[];
 };
 
 /** Internal taproot tree annotated with merkle paths. */
@@ -1109,7 +1109,10 @@ const tapLeafVersion = (version: number | undefined): number => {
  * tapLeafHash(new Uint8Array([0x51]));
  * ```
  */
-export const tapLeafHash = (script: Bytes, version: number = TAP_LEAF_VERSION): Bytes =>
+export const tapLeafHash = (
+  script: Bytes,
+  version: number = TAP_LEAF_VERSION
+): Uint8Array<ArrayBuffer> =>
   u.tagSchnorr('TapLeaf', new Uint8Array([tapLeafVersion(version)]), VarBytes.encode(script));
 
 // Works as key OR tree.
@@ -1293,7 +1296,7 @@ export type P2TR_NS = {
   /** Payment-script tag for taproot `CHECKSIGVERIFY` leaf scripts. */
   type: 'tr_ns';
   /** Serialized tapscript leaf. */
-  script: Bytes;
+  script: Uint8Array<ArrayBuffer>;
 };
 /**
  * Builds the leaf set for an M-of-N `CHECKSIGVERIFY` taproot policy.
@@ -1362,7 +1365,7 @@ export type P2TR_MS = {
   /** Payment-script tag for taproot `CHECKSIGADD` leaf scripts. */
   type: 'tr_ms';
   /** Serialized tapscript leaf. */
-  script: Bytes;
+  script: Uint8Array<ArrayBuffer>;
 };
 /**
  * Builds a `CHECKSIGADD` taproot multisig leaf.
@@ -1458,13 +1461,13 @@ export function multisig(
   sorted = false,
   witness = false,
   network: BTC_NETWORK = NETWORK
-): P2Ret {
+): P2Ret<Uint8Array<ArrayBuffer>> {
   // BIP 143 default policy: version-0 witness programs should use compressed ECDSA pubkeys only;
   // witness multisig callers must avoid uncompressed keys because p2ms accepts generic ECDSA encodings.
   // BIP 16 caps spendable compressed-key P2SH multisig at 15 pubkeys because larger redeem scripts
   // exceed the 520-byte push limit; use witness=true for larger classic multisig sets.
   const ms = p2ms(m, sorted ? _sortPubkeys(pubkeys) : pubkeys);
-  return (witness ? p2wsh(ms, network) : p2sh(ms, network)) as P2Ret;
+  return witness ? p2wsh(ms, network) : p2sh(ms, network);
 }
 
 /**
@@ -1492,10 +1495,10 @@ export function sortedMultisig(
   pubkeys: Bytes[],
   witness = false,
   network: BTC_NETWORK = NETWORK
-): P2Ret {
+): P2Ret<Uint8Array<ArrayBuffer>> {
   // BIP67 canonical multisig is compressed-only, but this wrapper intentionally keeps the generic
   // sorted-multisig behavior and still allows uncompressed participant keys for compatibility.
-  return multisig(m, pubkeys, true, witness, network) as P2Ret;
+  return multisig(m, pubkeys, true, witness, network);
 }
 
 const base58check = /* @__PURE__ */ createBase58check(u.sha256);

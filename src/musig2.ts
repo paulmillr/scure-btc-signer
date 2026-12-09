@@ -27,12 +27,12 @@ Links:
 /** Represents a pair of public and secret nonces used in MuSig2 signing. */
 export type Nonces = {
   /** Public nonce that gets shared with the other participants. */
-  public: Uint8Array;
+  public: Uint8Array<ArrayBuffer>;
   /**
    * Secret nonce that stays local until partial signing finishes. It MUST be consumed exactly once;
    * never retain a copy that could be loaded for another signing session.
    */
-  secret: Uint8Array;
+  secret: Uint8Array<ArrayBuffer>;
 };
 /**
  * Represents a deterministic nonce, including its public part and the
@@ -40,9 +40,9 @@ export type Nonces = {
  */
 export type DetNonce = {
   /** Public nonce that the signer shares for this deterministic signing round. */
-  publicNonce: Uint8Array;
+  publicNonce: Uint8Array<ArrayBuffer>;
   /** Partial signature produced after combining all participant data. */
-  partialSig: Uint8Array;
+  partialSig: Uint8Array<ArrayBuffer>;
 };
 /** MuSig2 key aggregation context used by signing sessions. */
 export type KeyAggregate = {
@@ -173,8 +173,8 @@ const evenScalar = (p: Point, n: bigint) => (hasEven(p.y) ? n : Fn.neg(n));
  */
 // BIP327 IndividualPubkey is cbytes(d*G): the 33-byte compressed signer key.
 // Aggregate exports use separate x-only encoding and should not call this helper.
-export function IndividualPubkey(seckey: Uint8Array): Uint8Array {
-  return secp256k1.getPublicKey(seckey, true) as Uint8Array;
+export function IndividualPubkey(seckey: Uint8Array): Uint8Array<ArrayBuffer> {
+  return secp256k1.getPublicKey(seckey, true);
 }
 // Same, but returns Point
 // Base-point multiply helper for the BIP327 x*G steps below. Point.BASE.multiply rejects 0,
@@ -328,13 +328,13 @@ export function keyAggregate(
  * keyAggExport(ctx);
  * ```
  */
-export function keyAggExport(ctx: ReturnType<typeof keyAggregate>): Uint8Array {
+export function keyAggExport(ctx: ReturnType<typeof keyAggregate>): Uint8Array<ArrayBuffer> {
   validateObject(ctx as Record<string, any>, {}, {}, 'ctx');
   if (!(ctx.aggPublicKey instanceof Point))
     throw new TypeError('"ctx.aggPublicKey" expected point, got type=' + typeof ctx.aggPublicKey);
   // BIP327 GetXonlyPubkey returns xbytes(Q), so this is the 32-byte x-only aggregate key
   // instead of the 33-byte compressed SEC1 form.
-  return pointToBytes(ctx.aggPublicKey) as Uint8Array;
+  return pointToBytes(ctx.aggPublicKey);
 }
 
 function aux(secret: Uint8Array, rand: Uint8Array): Uint8Array {
@@ -450,7 +450,7 @@ export function nonceGen(
  * ]);
  * ```
  */
-export function nonceAggregate(pubNonces: Uint8Array[]): Uint8Array {
+export function nonceAggregate(pubNonces: Uint8Array[]): Uint8Array<ArrayBuffer> {
   abytesArray(pubNonces, 66);
   // BIP327 NonceAgg input: "The number u of pubnonces with 0 < u < 2^32".
   // cbytes_ext uses bytes(33, 0) as the infinity sentinel for summed real contributions,
@@ -470,7 +470,7 @@ export function nonceAggregate(pubNonces: Uint8Array[]): Uint8Array {
       throw new InvalidContributionErr(i, 'pubnonce');
     }
   }
-  return PubNonce.encode({ R1, R2 }) as Uint8Array;
+  return PubNonce.encode({ R1, R2 }) as Uint8Array<ArrayBuffer>;
 }
 
 // Class allows us re-use pre-computed stuff
@@ -696,7 +696,7 @@ export class Session {
    * @throws If the input is invalid, such as wrong array sizes or malformed
    * signatures. {@link Error}
    */
-  partialSigAgg(partialSigs: Uint8Array[]): Uint8Array {
+  partialSigAgg(partialSigs: Uint8Array[]): Uint8Array<ArrayBuffer> {
     abytesArray(partialSigs, 32);
     // BIP327 PartialSigAgg consumes psig_1..u for the same u signers in session_ctx. Accepting
     // fewer or more scalars would return a signature-shaped value for a different equation.
@@ -714,7 +714,7 @@ export class Session {
     }
     const g = evenScalar(Q, _1n);
     s = Fn.add(s, Fn.mul(e, Fn.mul(g, tweakAcc))); // s + e * g * tweakAcc
-    return concatBytes(pointToBytes(R), Fn.toBytes(s)) as Uint8Array;
+    return concatBytes(pointToBytes(R), Fn.toBytes(s));
   }
 }
 

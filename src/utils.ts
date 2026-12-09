@@ -110,8 +110,9 @@ export const isBytes: (a: unknown) => a is Uint8Array = /* @__PURE__ */ (() =>
  * concatBytes(new Uint8Array([1]), new Uint8Array([2]));
  * ```
  */
-export const concatBytes: (...arrays: Uint8Array[]) => Uint8Array = /* @__PURE__ */ (() =>
-  packedUtils.concatBytes as (...arrays: Uint8Array[]) => Uint8Array)();
+export const concatBytes: (...arrays: Uint8Array[]) => Uint8Array<ArrayBuffer> =
+  /* @__PURE__ */ (() =>
+    packedUtils.concatBytes as (...arrays: Uint8Array[]) => Uint8Array<ArrayBuffer>)();
 /**
  * Compares two byte arrays for equality.
  * @param a - first byte array
@@ -147,7 +148,7 @@ export const sha256: typeof nobleSha256 = /* @__PURE__ */ (() => nobleSha256)();
  * hash160(new Uint8Array([1, 2, 3]));
  * ```
  */
-export const hash160 = (msg: Uint8Array): Uint8Array => ripemd160(sha256(msg)) as Uint8Array;
+export const hash160 = (msg: Uint8Array): Uint8Array<ArrayBuffer> => ripemd160(sha256(msg));
 /**
  * Double-SHA256 helper used by Bitcoin transaction ids.
  * @param msgs - message parts to concatenate and hash
@@ -158,8 +159,8 @@ export const hash160 = (msg: Uint8Array): Uint8Array => ripemd160(sha256(msg)) a
  * sha256x2(new Uint8Array([1]), new Uint8Array([2]));
  * ```
  */
-export const sha256x2 = (...msgs: Uint8Array[]): Uint8Array =>
-  sha256(sha256(concatBytes(...msgs))) as Uint8Array;
+export const sha256x2 = (...msgs: Uint8Array[]): Uint8Array<ArrayBuffer> =>
+  sha256(sha256(concatBytes(...msgs)));
 /**
  * Generates a random secp256k1 private key.
  * @returns Random 32-byte private key.
@@ -169,8 +170,7 @@ export const sha256x2 = (...msgs: Uint8Array[]): Uint8Array =>
  * const privKey = randomPrivateKeyBytes();
  * ```
  */
-export const randomPrivateKeyBytes = (): Uint8Array =>
-  schnorr.utils.randomSecretKey() as Uint8Array;
+export const randomPrivateKeyBytes = (): Uint8Array<ArrayBuffer> => schnorr.utils.randomSecretKey();
 /**
  * Derives a BIP340 Schnorr public key from a private key.
  * @param priv - private key bytes
@@ -182,8 +182,7 @@ export const randomPrivateKeyBytes = (): Uint8Array =>
  * pubSchnorr(randomPrivateKeyBytes());
  * ```
  */
-export const pubSchnorr = (priv: Uint8Array): Uint8Array =>
-  schnorr.getPublicKey(priv) as Uint8Array;
+export const pubSchnorr = (priv: Uint8Array): Uint8Array<ArrayBuffer> => schnorr.getPublicKey(priv);
 /**
  * Derives a secp256k1 ECDSA public key from a private key.
  * @param privateKey - private key bytes
@@ -196,8 +195,8 @@ export const pubSchnorr = (priv: Uint8Array): Uint8Array =>
  * pubECDSA(randomPrivateKeyBytes());
  * ```
  */
-export const pubECDSA = (privateKey: Uint8Array, isCompressed?: boolean): Uint8Array =>
-  secp.getPublicKey(privateKey, isCompressed) as Uint8Array;
+export const pubECDSA = (privateKey: Uint8Array, isCompressed?: boolean): Uint8Array<ArrayBuffer> =>
+  secp.getPublicKey(privateKey, isCompressed);
 
 // low-r signature grinding. Used to reduce tx size by 1 byte.
 // noble/secp256k1 does not support the feature: it is not used outside of BTC.
@@ -221,7 +220,7 @@ const hasLowR = (sig: { r: bigint; s: bigint }) => sig.r < LOW_R_BOUND;
  * signECDSA(sha256(new Uint8Array([1, 2, 3])), randomPrivateKeyBytes());
  * ```
  */
-export function signECDSA(hash: Bytes, privateKey: Bytes, lowR = false): Bytes {
+export function signECDSA(hash: Bytes, privateKey: Bytes, lowR = false): Uint8Array<ArrayBuffer> {
   // signECDSA is the 32-byte sighash wrapper for BTC callers, so reject arbitrary-length
   // messages here instead of silently signing them with prehash disabled.
   abytes(hash, 32, 'hash');
@@ -235,7 +234,7 @@ export function signECDSA(hash: Bytes, privateKey: Bytes, lowR = false): Bytes {
       if (counter > 4294967295) throw new Error('lowR counter overflow: report the error');
     }
   }
-  return sig.toBytes('der') as Bytes;
+  return sig.toBytes('der');
 }
 
 /**
@@ -256,7 +255,7 @@ export const signSchnorr = (
   message: Uint8Array,
   secretKey: Uint8Array,
   auxRand?: Uint8Array
-): Uint8Array => schnorr.sign(message, secretKey, auxRand) as Uint8Array;
+): Uint8Array<ArrayBuffer> => schnorr.sign(message, secretKey, auxRand);
 /**
  * Tagged-hash helper used by Schnorr and taproot constructions.
  * @param tag - tagged-hash domain separator
@@ -269,8 +268,8 @@ export const signSchnorr = (
  * tagSchnorr('TapLeaf', Uint8Array.of(0xc0), Uint8Array.of(0x51));
  * ```
  */
-export const tagSchnorr = (tag: string, ...messages: Uint8Array[]): Uint8Array =>
-  schnorr.utils.taggedHash(tag, ...messages) as Uint8Array;
+export const tagSchnorr = (tag: string, ...messages: Uint8Array[]): Uint8Array<ArrayBuffer> =>
+  schnorr.utils.taggedHash(tag, ...messages);
 
 /** Public key format tags used by validation helpers. */
 export const PubT = /* @__PURE__ */ (() =>
@@ -349,7 +348,10 @@ export function tapTweak(a: Bytes, b: Bytes): bigint {
  * taprootTweakPrivKey(randomPrivateKeyBytes());
  * ```
  */
-export function taprootTweakPrivKey(privKey: Bytes, merkleRoot: Bytes = Uint8Array.of()): Bytes {
+export function taprootTweakPrivKey(
+  privKey: Bytes,
+  merkleRoot: Bytes = Uint8Array.of()
+): Uint8Array<ArrayBuffer> {
   const u = schnorr.utils;
   // BIP341 taproot_tweak_seckey starts with `seckey0 = int_from_bytes(seckey0)`, and
   // BIP340 defines `int(x)` only for `x` as a 32-byte array, so reject other widths here.
@@ -362,7 +364,7 @@ export function taprootTweakPrivKey(privKey: Bytes, merkleRoot: Bytes = Uint8Arr
   // t = int_from_bytes(tagged_hash("TapTweak", bytes_from_int(x(P)) + h)); >= SECP256K1_ORDER check
   const t = tapTweak(xP, merkleRoot);
   // bytes_from_int((seckey + t) % SECP256K1_ORDER)
-  return numberToBytesBE(Fn.add(seckey, t), 32) as Bytes;
+  return numberToBytesBE(Fn.add(seckey, t), 32);
 }
 
 /**
@@ -382,7 +384,7 @@ export function taprootTweakPrivKey(privKey: Bytes, merkleRoot: Bytes = Uint8Arr
  * taprootTweakPubkey(pubSchnorr(randomPrivateKeyBytes()), new Uint8Array());
  * ```
  */
-export function taprootTweakPubkey(pubKey: Bytes, h: Bytes): [Bytes, number] {
+export function taprootTweakPubkey(pubKey: Bytes, h: Bytes): [Uint8Array<ArrayBuffer>, number] {
   const u = schnorr.utils;
   // BIP341 taproot_tweak_pubkey feeds `pubkey` into `int_from_bytes(pubkey)`, and
   // BIP340 defines `int(x)` only for `x` as a 32-byte array, so reject other widths here.
@@ -391,7 +393,7 @@ export function taprootTweakPubkey(pubKey: Bytes, h: Bytes): [Bytes, number] {
   const P = u.lift_x(bytesToNumberBE(pubKey)); // P = lift_x(int_from_bytes(pubkey))
   const Q = P.add(Point.BASE.multiply(t)); // Q = point_add(P, point_mul(G, t))
   const parity = hasEven(Q.y) ? 0 : 1; // 0 if has_even_y(Q) else 1
-  return [u.pointToBytes(Q), parity] as [Bytes, number]; // bytes_from_int(x(Q))
+  return [u.pointToBytes(Q), parity]; // bytes_from_int(x(Q))
 }
 
 // Another stupid decision, where lack of standard affects security.
@@ -413,8 +415,8 @@ const INTERNAL_TAPROOT_NUMS: Bytes = /* @__PURE__ */ (() =>
  * Standard unspendable internal key used for script-only Taproot outputs.
  * @deprecated Use {@link taprootNumsKey} to receive an owned copy.
  */
-export const TAPROOT_UNSPENDABLE_KEY: Bytes = /* @__PURE__ */ (() =>
-  Uint8Array.from(INTERNAL_TAPROOT_NUMS) as Bytes)();
+export const TAPROOT_UNSPENDABLE_KEY: Uint8Array<ArrayBuffer> = /* @__PURE__ */ (() =>
+  Uint8Array.from(INTERNAL_TAPROOT_NUMS))();
 
 /**
  * Returns an owned copy of the library's stable Taproot NUMS key.
@@ -426,8 +428,8 @@ export const TAPROOT_UNSPENDABLE_KEY: Bytes = /* @__PURE__ */ (() =>
  * const internalKey = taprootNumsKey();
  * ```
  */
-export function taprootNumsKey(): Bytes {
-  return Uint8Array.from(INTERNAL_TAPROOT_NUMS) as Bytes;
+export function taprootNumsKey(): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(INTERNAL_TAPROOT_NUMS);
 }
 
 /** Bitcoin network parameters. */

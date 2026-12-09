@@ -2325,14 +2325,14 @@ export class Transaction {
  * PSBTCombine([psbt, psbt]);
  * ```
  */
-export function PSBTCombine(psbts: Bytes[], opts: TxOpts = {}): Bytes {
+export function PSBTCombine(psbts: Bytes[], opts: TxOpts = {}): Uint8Array<ArrayBuffer> {
   if (!psbts || !Array.isArray(psbts) || !psbts.length)
     throw new Error('PSBTCombine: wrong PSBT list');
   // Options affect both map cleanup during combination and the encoding of the returned PSBT.
   const combineOpts = opts as TxOpts;
   const tx = Transaction.fromPSBT(psbts[0], combineOpts);
   for (let i = 1; i < psbts.length; i++) tx.combine(Transaction.fromPSBT(psbts[i], tx.opts));
-  return tx.toPSBT(combineOpts.PSBTVersion) as Bytes;
+  return tx.toPSBT(combineOpts.PSBTVersion) as Uint8Array<ArrayBuffer>;
 }
 
 // Copy-pasted from bip32 derive, maybe do something like 'bip32.parsePath'?
