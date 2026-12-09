@@ -27,8 +27,6 @@ import {
   type Bytes,
   NETWORK,
   PubT,
-  type TArg,
-  type TRet,
   compareBytes,
   equalBytes,
   isBytes,
@@ -62,19 +60,19 @@ const _0n = /* @__PURE__ */ BigInt(0), _3n = /* @__PURE__ */ BigInt(3);
 const varLen = (dataLen: number) => CompactSizeLen.encode(dataLen).length + dataLen;
 
 const tapLeafWitness = (
-  leaf: TArg<TapLeaf>,
+  leaf: TapLeaf,
   sigSize: number,
-  customScripts?: TArg<CustomScript[]>,
+  customScripts?: CustomScript[],
   pubkeys?: Set<string>,
   unknownError = 'Finalize: Unknown tapLeafScript'
-): TRet<Bytes[] | undefined> => {
+): Bytes[] | undefined => {
   const [cb, _script] = leaf as TapLeaf;
   const _customScripts = customScripts as CustomScript[] | undefined;
   // Last byte is version
   const script = _script.slice(0, -1);
   const ver = _script[_script.length - 1];
   const outs = OutScript.decode(script);
-  const available = (pubkey: TArg<Bytes>) => !pubkeys || pubkeys.has(hex.encode(pubkey as Bytes));
+  const available = (pubkey: Bytes) => !pubkeys || pubkeys.has(hex.encode(pubkey as Bytes));
   const empty = () => new Uint8Array(sigSize);
   let signatures: Bytes[] = [];
   if (outs.type === 'tr_ms') {
@@ -120,20 +118,20 @@ const tapLeafWitness = (
         csEncoded,
         availablePubkeys.map((pubKey) => [{ pubKey, leafHash }, empty()])
       );
-      if (finalized) return finalized.concat(encodeTapBlock(cb)) as TRet<Bytes[]>;
+      if (finalized) return finalized.concat(encodeTapBlock(cb)) as Bytes[];
     }
     if (recognized && pubkeys) return;
     throw new Error(unknownError);
   }
   // Witness is stack, so last element will be used first
-  return signatures.reverse().concat([script, encodeTapBlock(cb)]) as TRet<Bytes[]>;
+  return signatures.reverse().concat([script, encodeTapBlock(cb)]) as Bytes[];
 };
 
 function iterLeafs(
-  tapLeafScript: TArg<TapLeafScript>,
+  tapLeafScript: TapLeafScript,
   sigSize: number,
-  customScripts?: TArg<CustomScript[]>
-): TRet<Bytes[]> {
+  customScripts?: CustomScript[]
+): Bytes[] {
   const _tapLeafScript = tapLeafScript as TapLeafScript;
   const _customScripts = customScripts as CustomScript[] | undefined;
   if (!_tapLeafScript || !_tapLeafScript.length) throw new Error('no leafs');
@@ -153,7 +151,7 @@ function iterLeafs(
     smallestSize = size;
   }
   if (!smallest) throw new Error('there was no witness');
-  return smallest as TRet<Bytes[]>;
+  return smallest as Bytes[];
 }
 
 /**
@@ -171,9 +169,9 @@ function iterLeafs(
  * ```
  */
 export function filterTaproot(
-  inputs: TArg<psbt.TransactionInputUpdate[]>,
-  pubkeys: TArg<Bytes[]>
-): TRet<psbt.TransactionInputUpdate[]> {
+  inputs: psbt.TransactionInputUpdate[],
+  pubkeys: Bytes[]
+): psbt.TransactionInputUpdate[] {
   aarray(inputs, 'inputs');
   aarray(pubkeys, 'pubkeys');
   const _inputs = inputs as psbt.TransactionInputUpdate[];
@@ -186,7 +184,7 @@ export function filterTaproot(
     // BIP371 path fields are optional and empty keyed lists encode as absence, so the committed
     // previous-output script is the authoritative input type.
     const prevScript = _WitnessOutScript.decode(
-      getPrevOut(filtered as TArg<psbt.TransactionInput>).script
+      getPrevOut(filtered as psbt.TransactionInput).script
     );
     if (prevScript.type !== 'tr') {
       res.push(filtered);
@@ -219,13 +217,13 @@ export function filterTaproot(
     }
     if (filtered.tapInternalKey || filtered.tapLeafScript) res.push(filtered);
   }
-  return res as TRet<psbt.TransactionInputUpdate[]>;
+  return res as psbt.TransactionInputUpdate[];
 }
 
 function estimateInput(
   inputType: ReturnType<typeof getInputType>,
-  input: TArg<psbt.TransactionInput>,
-  opts: TArg<TxOpts>
+  input: psbt.TransactionInput,
+  opts: TxOpts
 ) {
   const _input = input as psbt.TransactionInput;
   const _opts = opts as TxOpts;
@@ -324,7 +322,7 @@ export type EstimatorOpts = TxOpts & {
   filterTaproot?: Bytes[];
 };
 
-function getScript(o: TArg<Output>, opts: TArg<TxOpts> = {}, network = NETWORK) {
+function getScript(o: Output, opts: TxOpts = {}, network = NETWORK) {
   validateObject(o as Record<string, any>, {}, {}, 'output');
   const _o = o as Output;
   const _opts = opts as TxOpts;
@@ -456,16 +454,16 @@ export class _Estimator {
         opts.unknown!,
         opts.proprietary!
       );
-      inputBeforeSign(normalized as TArg<psbt.TransactionInput>); // check fields
+      inputBeforeSign(normalized as psbt.TransactionInput); // check fields
       const key = `${hex.encode(normalized.txid!)}:${normalized.index}`;
       if (!opts.allowSameUtxo && inputKeys.has(key))
         throw new Error(`Estimator: same input passed multiple times: ${key}`);
       inputKeys.add(key);
       const inputType = getInputType(
-        normalized as TArg<psbt.TransactionInput>,
+        normalized as psbt.TransactionInput,
         opts.allowLegacyWitnessUtxo
       );
-      const prev = getPrevOut(normalized as TArg<psbt.TransactionInput>);
+      const prev = getPrevOut(normalized as psbt.TransactionInput);
       const estimate = estimateInput(inputType, normalized, this.opts);
       const value = prev.amount - opts.feePerByte * BigInt(toVsize(estimate.weight)); // value = amount-fee
       return { inputType, normalized, amount: prev.amount, value, estimate };
@@ -725,10 +723,10 @@ export class _Estimator {
  * ```
  */
 export function selectUTXO(
-  inputs: TArg<psbt.TransactionInputUpdate[]>,
-  outputs: TArg<Output[]>,
+  inputs: psbt.TransactionInputUpdate[],
+  outputs: Output[],
   strategy: SelectionStrategy,
-  opts: TArg<EstimatorOpts>
+  opts: EstimatorOpts
 ) {
   aarray(inputs, 'inputs');
   aarray(outputs, 'outputs');

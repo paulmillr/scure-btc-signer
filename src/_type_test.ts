@@ -2,13 +2,12 @@ import { secp256k1 as secp } from '@noble/curves/secp256k1.js';
 import { hex } from '@scure/base';
 import * as btc from './index.ts';
 import type { TxOpts, Unknowns } from './index.ts';
-import type { TArg } from './utils.ts';
 
 const unknownPolicy: Unknowns = 'strip';
 const extensionOpts: TxOpts = { unknown: unknownPolicy, proprietary: 'strict' };
 new btc.Transaction(extensionOpts);
 
-declare const combineOpts: TArg<TxOpts>;
+declare const combineOpts: TxOpts;
 btc.PSBTCombine([], combineOpts);
 declare const first: btc.Transaction;
 declare const second: btc.Transaction;

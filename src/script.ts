@@ -1,14 +1,5 @@
 import * as P from 'micro-packed';
-import {
-  aarray,
-  abytes,
-  isBytes,
-  reverseObject,
-  type Bytes,
-  type TArg,
-  type TRet,
-  type ValueOf,
-} from './utils.ts';
+import { aarray, abytes, isBytes, reverseObject, type Bytes, type ValueOf } from './utils.ts';
 
 /**
  * Maximum byte size allowed for a single pushed script element.
@@ -152,11 +143,7 @@ export function ScriptNum(bytesLimit = 6, forceMinimal = false): P.CoderType<big
  * OpToNum(1);
  * ```
  */
-export function OpToNum(
-  op: TArg<ScriptOP>,
-  bytesLimit = 4,
-  forceMinimal = true
-): number | undefined {
+export function OpToNum(op: ScriptOP, bytesLimit = 4, forceMinimal = true): number | undefined {
   if (typeof op === 'number') return op;
   if (isBytes(op)) {
     try {
@@ -214,10 +201,10 @@ export const scriptPushLen = (
  * Script.encode(['OP_1', 'OP_2']);
  * ```
  */
-export const Script: TRet<P.CoderType<ScriptType>> = /* @__PURE__ */ (() =>
+export const Script: P.CoderType<ScriptType> = /* @__PURE__ */ (() =>
   Object.freeze(
     P.wrap({
-      encodeStream: (w: P.Writer, value: TArg<ScriptType>) => {
+      encodeStream: (w: P.Writer, value: ScriptType) => {
         aarray(value, 'value');
         for (let o of value) {
           if (typeof o === 'string') {
@@ -260,7 +247,7 @@ export const Script: TRet<P.CoderType<ScriptType>> = /* @__PURE__ */ (() =>
           w.bytes(o);
         }
       },
-      decodeStream: (r: P.Reader): TRet<ScriptType> => {
+      decodeStream: (r: P.Reader): ScriptType => {
         const out: ScriptType = [];
         while (!r.isEnd()) {
           const cur = r.byte();
@@ -281,10 +268,10 @@ export const Script: TRet<P.CoderType<ScriptType>> = /* @__PURE__ */ (() =>
             out.push(op);
           }
         }
-        return out as TRet<ScriptType>;
+        return out as ScriptType;
       },
     })
-  ))() as TRet<P.CoderType<ScriptType>>;
+  ))() as P.CoderType<ScriptType>;
 
 /**
  * Bitcoin CompactSize integer coder.
@@ -345,9 +332,6 @@ export const CompactSizeLen: P.CoderType<number> = /* @__PURE__ */ (() =>
   Object.freeze(P.apply(CompactSize, P.coders.numberBigint)))();
 
 // ui8a of size <CompactSize>
-// Keep an unwrapped local coder for raw transaction structs. The exported VarBytes surface uses
-// TRet for declaration stability, but RawInput/RawOutput still need the old internal field shape.
-const _VarBytes = /* @__PURE__ */ (() => Object.freeze(P.bytes(CompactSize)))();
 /**
  * Length-prefixed byte array coder.
  * @example
@@ -356,15 +340,13 @@ const _VarBytes = /* @__PURE__ */ (() => Object.freeze(P.bytes(CompactSize)))();
  * VarBytes.encode(new Uint8Array([1, 2, 3]));
  * ```
  */
-export const VarBytes: TRet<P.CoderType<Bytes>> = _VarBytes as TRet<P.CoderType<Bytes>>;
+export const VarBytes: P.CoderType<Bytes> = /* @__PURE__ */ (() =>
+  Object.freeze(P.bytes(CompactSize)))();
 
 // SegWit v0 stack of witness buffers
 // Raw witness serialization is reused across witness versions and PSBT
 // finalScriptWitness values; version-specific stack and element limits are
 // enforced by the spending rules, not by this byte codec.
-// Same split for raw witness stacks: export the wrapped surface, but keep the raw tx struct coder
-// on the unwrapped local alias so witness arrays inside RawTx keep their previous internal shape.
-const _RawWitness = /* @__PURE__ */ (() => Object.freeze(P.array(CompactSizeLen, _VarBytes)))();
 /**
  * SegWit witness stack coder.
  * @example
@@ -373,7 +355,8 @@ const _RawWitness = /* @__PURE__ */ (() => Object.freeze(P.array(CompactSizeLen,
  * RawWitness.encode([new Uint8Array([1])]);
  * ```
  */
-export const RawWitness: TRet<P.CoderType<Bytes[]>> = _RawWitness as TRet<P.CoderType<Bytes[]>>;
+export const RawWitness: P.CoderType<Bytes[]> = /* @__PURE__ */ (() =>
+  Object.freeze(P.array(CompactSizeLen, VarBytes)))();
 
 // Array of size <CompactSize>
 /**
@@ -410,7 +393,7 @@ export const RawInput = /* @__PURE__ */ (() =>
     P.struct({
       txid: P.bytes(32, true), // hash(prev_tx),
       index: P.U32LE, // output number of previous tx
-      finalScriptSig: _VarBytes, // btc merges input and output script, executes it. If ok = tx passes
+      finalScriptSig: VarBytes, // btc merges input and output script, executes it. If ok = tx passes
       sequence: P.U32LE, // ?
     })
   ))();
@@ -425,7 +408,7 @@ export const RawInput = /* @__PURE__ */ (() =>
  * ```
  */
 export const RawOutput = /* @__PURE__ */ (() =>
-  Object.freeze(P.struct({ amount: P.U64LE, script: _VarBytes })))();
+  Object.freeze(P.struct({ amount: P.U64LE, script: VarBytes })))();
 
 // https://en.bitcoin.it/wiki/Protocol_documentation#tx
 const _RawTx = /* @__PURE__ */ (() =>
@@ -436,7 +419,7 @@ const _RawTx = /* @__PURE__ */ (() =>
     outputs: BTCArray(RawOutput),
     // BIP144 does not encode a witness-count field; one RawWitness entry is
     // implied for each txin and follows the same order as inputs.
-    witnesses: P.flagged('segwitFlag', P.array('inputs/length', _RawWitness)),
+    witnesses: P.flagged('segwitFlag', P.array('inputs/length', RawWitness)),
     // < 500000000	Block number at which this transaction is unlocked
     // >= 500000000	UNIX timestamp at which this transaction is unlocked
     // Handled as part of PSBTv2
