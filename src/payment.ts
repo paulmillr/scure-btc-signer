@@ -5,7 +5,7 @@ import * as P from 'micro-packed';
 import { TaprootControlBlock, type TransactionInput } from './psbt.ts';
 import { MAX_SCRIPT_BYTE_LENGTH, OpToNum, Script, type ScriptType, VarBytes } from './script.ts';
 import * as u from './utils.ts';
-import { type BTC_NETWORK, type Bytes, NETWORK, type TArg, type TRet } from './utils.ts';
+import { type BTC_NETWORK, type Bytes, NETWORK } from './utils.ts';
 
 // We need following items:
 // - encode/decode output script
@@ -33,7 +33,7 @@ export type P2Ret = {
 const P2A_PROGRAM = /* @__PURE__ */ Uint8Array.from([0x4e, 0x73]);
 type OutP2AType = { type: 'p2a'; script: Bytes };
 const OutP2A: Coder<OptScript, OutP2AType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutP2AType | undefined> {
+  encode(from: ScriptType): OutP2AType | undefined {
     // BIP433 defines P2A as the exact OP_1 <0x4e73> scriptPubKey.
     if (
       from.length !== 2 ||
@@ -42,13 +42,13 @@ const OutP2A: Coder<OptScript, OutP2AType | undefined> = {
       !u.equalBytes(from[1], P2A_PROGRAM)
     )
       return;
-    return { type: 'p2a', script: Script.encode(from) } as TRet<OutP2AType | undefined>;
+    return { type: 'p2a', script: Script.encode(from) } as OutP2AType | undefined;
   },
-  decode: (to: TArg<OutP2AType>): TRet<OptScript> => {
+  decode: (to: OutP2AType): OptScript => {
     if (to.type !== 'p2a') return;
     // The decoded object keeps `script` for caller convenience, but the `p2a`
     // tag always canonicalizes back to the fixed BIP433 script.
-    return [1, Uint8Array.from(P2A_PROGRAM)] as TRet<OptScript>;
+    return [1, Uint8Array.from(P2A_PROGRAM)] as OptScript;
   },
 };
 
@@ -57,7 +57,7 @@ type OutPKType = { type: 'pk'; pubkey: Bytes };
 /** Optional parsed script result used by output-script coders. */
 export type OptScript = ScriptType | undefined;
 
-function isValidPubkey(pub: TArg<Bytes>, type: u.PubT): boolean {
+function isValidPubkey(pub: Bytes, type: u.PubT): boolean {
   // Payment coders use a boolean guard here and normalize validatePubkey failures to false.
   try {
     u.validatePubkey(pub, type);
@@ -68,7 +68,7 @@ function isValidPubkey(pub: TArg<Bytes>, type: u.PubT): boolean {
 }
 
 const OutPK: Coder<OptScript, OutPKType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutPKType | undefined> {
+  encode(from: ScriptType): OutPKType | undefined {
     // BIP380/BIP381 `pk(KEY)` only admits SEC1 ECDSA pubkeys here; x-only
     // 32-byte CHECKSIG scripts are left for the later tapscript coders.
     if (
@@ -78,89 +78,89 @@ const OutPK: Coder<OptScript, OutPKType | undefined> = {
       from[1] !== 'CHECKSIG'
     )
       return;
-    return { type: 'pk', pubkey: from[0] } as TRet<OutPKType | undefined>;
+    return { type: 'pk', pubkey: from[0] } as OutPKType | undefined;
   },
-  decode: (to: TArg<OutPKType>): TRet<OptScript> => {
+  decode: (to: OutPKType): OptScript => {
     if (to.type !== 'pk') return;
     // OutScript validates `pk.pubkey` before this branch emits the canonical
     // `<pubkey> CHECKSIG` script.
-    return [to.pubkey, 'CHECKSIG'] as TRet<OptScript>;
+    return [to.pubkey, 'CHECKSIG'] as OptScript;
   },
 };
 
 // Public Key Hash (P2PKH)
 type OutPKHType = { type: 'pkh'; hash: Bytes };
 const OutPKH: Coder<OptScript, OutPKHType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutPKHType | undefined> {
+  encode(from: ScriptType): OutPKHType | undefined {
     if (from.length !== 5 || from[0] !== 'DUP' || from[1] !== 'HASH160' || !u.isBytes(from[2]))
       return;
     // Require the exact 20-byte HASH160 here so near-miss scripts fall through
     // to OutUnknown instead of throwing in the OutScript validator on decode.
     if (from[2].length !== 20) return;
     if (from[3] !== 'EQUALVERIFY' || from[4] !== 'CHECKSIG') return;
-    return { type: 'pkh', hash: from[2] } as TRet<OutPKHType | undefined>;
+    return { type: 'pkh', hash: from[2] } as OutPKHType | undefined;
   },
   // OutScript validates `pkh.hash` before this branch emits the canonical
   // `DUP HASH160 <hash> EQUALVERIFY CHECKSIG` script.
-  decode: (to: TArg<OutPKHType>): TRet<OptScript> =>
+  decode: (to: OutPKHType): OptScript =>
     (to.type === 'pkh'
       ? ['DUP', 'HASH160', to.hash, 'EQUALVERIFY', 'CHECKSIG']
-      : undefined) as TRet<OptScript>,
+      : undefined) as OptScript,
 };
 // Script Hash (P2SH)
 type OutSHType = { type: 'sh'; hash: Bytes };
 const OutSH: Coder<OptScript, OutSHType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutSHType | undefined> {
+  encode(from: ScriptType): OutSHType | undefined {
     if (from.length !== 3 || from[0] !== 'HASH160' || !u.isBytes(from[1]) || from[2] !== 'EQUAL')
       return;
     // Require the exact 20-byte HASH160 here so near-miss scripts fall through
     // to OutUnknown instead of throwing in the OutScript validator on decode.
     if (from[1].length !== 20) return;
-    return { type: 'sh', hash: from[1] } as TRet<OutSHType | undefined>;
+    return { type: 'sh', hash: from[1] } as OutSHType | undefined;
   },
   // OutScript validates `sh.hash` before this branch emits the canonical
   // `HASH160 <hash> EQUAL` script.
-  decode: (to: TArg<OutSHType>): TRet<OptScript> =>
-    (to.type === 'sh' ? ['HASH160', to.hash, 'EQUAL'] : undefined) as TRet<OptScript>,
+  decode: (to: OutSHType): OptScript =>
+    (to.type === 'sh' ? ['HASH160', to.hash, 'EQUAL'] : undefined) as OptScript,
 };
 
 // Witness Script Hash (P2WSH)
 type OutWSHType = { type: 'wsh'; hash: Bytes };
 const OutWSH: Coder<OptScript, OutWSHType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutWSHType | undefined> {
+  encode(from: ScriptType): OutWSHType | undefined {
     if (from.length !== 2 || from[0] !== 0 || !u.isBytes(from[1])) return;
     // BIP382 `wsh()` is specifically the version-0 32-byte witness program.
     // Other witness versions stay with the later coders.
     if (from[1].length !== 32) return;
-    return { type: 'wsh', hash: from[1] } as TRet<OutWSHType | undefined>;
+    return { type: 'wsh', hash: from[1] } as OutWSHType | undefined;
   },
   // OutScript validates `wsh.hash` before this branch emits the canonical
   // version-0 32-byte witness program.
-  decode: (to: TArg<OutWSHType>): TRet<OptScript> =>
-    (to.type === 'wsh' ? [0, to.hash] : undefined) as TRet<OptScript>,
+  decode: (to: OutWSHType): OptScript =>
+    (to.type === 'wsh' ? [0, to.hash] : undefined) as OptScript,
 };
 
 // Witness Public Key Hash (P2WPKH)
 type OutWPKHType = { type: 'wpkh'; hash: Bytes };
 const OutWPKH: Coder<OptScript, OutWPKHType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutWPKHType | undefined> {
+  encode(from: ScriptType): OutWPKHType | undefined {
     if (from.length !== 2 || from[0] !== 0 || !u.isBytes(from[1])) return;
     // BIP382 `wpkh()` is specifically the version-0 20-byte witness program.
     // Compressed-key restrictions are enforced upstream, and other witness
     // versions stay with the later coders.
     if (from[1].length !== 20) return;
-    return { type: 'wpkh', hash: from[1] } as TRet<OutWPKHType | undefined>;
+    return { type: 'wpkh', hash: from[1] } as OutWPKHType | undefined;
   },
   // OutScript validates `wpkh.hash` before this branch emits the canonical
   // version-0 20-byte witness program.
-  decode: (to: TArg<OutWPKHType>): TRet<OptScript> =>
-    (to.type === 'wpkh' ? [0, to.hash] : undefined) as TRet<OptScript>,
+  decode: (to: OutWPKHType): OptScript =>
+    (to.type === 'wpkh' ? [0, to.hash] : undefined) as OptScript,
 };
 
 // Multisig (P2MS)
 type OutMSType = { type: 'ms'; pubkeys: Bytes[]; m: number };
 const OutMS: Coder<OptScript, OutMSType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutMSType | undefined> {
+  encode(from: ScriptType): OutMSType | undefined {
     const last = from.length - 1;
     if (from[last] !== 'CHECKMULTISIG') return;
     const m = from[0];
@@ -175,21 +175,21 @@ const OutMS: Coder<OptScript, OutMSType | undefined> = {
     for (const pub of pubkeys) if (!u.isBytes(pub) || !isValidPubkey(pub, u.PubT.ecdsa)) return;
     if (!Number.isSafeInteger(m) || m < 1 || m > n) return;
     // We don't need n here because it is the same as pubkeys.length.
-    return { type: 'ms', m, pubkeys: pubkeys as Bytes[] } as TRet<OutMSType | undefined>;
+    return { type: 'ms', m, pubkeys: pubkeys as Bytes[] } as OutMSType | undefined;
   },
   // checkmultisig(n, ..pubkeys, m)
-  decode: (to: TArg<OutMSType>): TRet<OptScript> =>
+  decode: (to: OutMSType): OptScript =>
     // OutScript validates multisig pubkeys and `0 < m <= n <= 16`.
     // This branch only emits the canonical `m <pubkeys...> n CHECKMULTISIG`
     // script.
     (to.type === 'ms'
       ? [to.m, ...to.pubkeys, to.pubkeys.length, 'CHECKMULTISIG']
-      : undefined) as TRet<OptScript>,
+      : undefined) as OptScript,
 };
 // Taproot (P2TR)
 type OutTRType = { type: 'tr'; pubkey: Bytes };
 const OutTR: Coder<OptScript, OutTRType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutTRType | undefined> {
+  encode(from: ScriptType): OutTRType | undefined {
     // BIP141 witness programs are `OP_0..OP_16` followed by a direct 2..40-byte push.
     // BIP341 assigns native taproot meaning only to version 1 with a 32-byte x-only program;
     // other OP_1 program lengths remain reserved future witness programs and should fall through.
@@ -198,18 +198,18 @@ const OutTR: Coder<OptScript, OutTRType | undefined> = {
     // taproot-unspendable output; classify it as unknown instead of throwing
     // in the OutScript validator on decode.
     if (!isValidPubkey(from[1], u.PubT.schnorr)) return;
-    return { type: 'tr', pubkey: from[1] } as TRet<OutTRType | undefined>;
+    return { type: 'tr', pubkey: from[1] } as OutTRType | undefined;
   },
   // OutScript validates `tr.pubkey` before this branch emits the canonical
   // version-1 32-byte witness program.
-  decode: (to: TArg<OutTRType>): TRet<OptScript> =>
-    (to.type === 'tr' ? [1, to.pubkey] : undefined) as TRet<OptScript>,
+  decode: (to: OutTRType): OptScript =>
+    (to.type === 'tr' ? [1, to.pubkey] : undefined) as OptScript,
 };
 
 // Taproot N-of-N multisig (P2TR_NS)
 type OutTRNSType = { type: 'tr_ns'; pubkeys: Bytes[] };
 const OutTRNS: Coder<OptScript, OutTRNSType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutTRNSType | undefined> {
+  encode(from: ScriptType): OutTRNSType | undefined {
     const last = from.length - 1;
     if (from[last] !== 'CHECKSIG') return;
     const pubkeys = [];
@@ -229,23 +229,23 @@ const OutTRNS: Coder<OptScript, OutTRNSType | undefined> = {
     // `<pubkey_1> CHECKSIGVERIFY ... <pubkey_n> CHECKSIG`; this matcher only
     // classifies that embedded-pubkey form, so bare CHECKSIG stays unknown.
     if (!pubkeys.length || pubkeys.length > 999) return;
-    return { type: 'tr_ns', pubkeys } as TRet<OutTRNSType | undefined>;
+    return { type: 'tr_ns', pubkeys } as OutTRNSType | undefined;
   },
-  decode: (to: TArg<OutTRNSType>): TRet<OptScript> => {
+  decode: (to: OutTRNSType): OptScript => {
     if (to.type !== 'tr_ns') return;
     const out: ScriptType = [];
     for (let i = 0; i < to.pubkeys.length - 1; i++) out.push(to.pubkeys[i], 'CHECKSIGVERIFY');
     // This branch assumes at least one Schnorr pubkey; [] would otherwise emit
     // `[undefined, CHECKSIG]` and only fail later in Script.encode.
     out.push(to.pubkeys[to.pubkeys.length - 1], 'CHECKSIG');
-    return out as TRet<OptScript>;
+    return out as OptScript;
   },
 };
 
 // Taproot M-of-N Multisig (P2TR_MS)
 type OutTRMSType = { type: 'tr_ms'; pubkeys: Bytes[]; m: number };
 const OutTRMS: Coder<OptScript, OutTRMSType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutTRMSType | undefined> {
+  encode(from: ScriptType): OutTRMSType | undefined {
     const last = from.length - 1;
     if (from[last] !== 'NUMEQUAL' || from[1] !== 'CHECKSIG') return;
     const pubkeys = [];
@@ -266,33 +266,33 @@ const OutTRMS: Coder<OptScript, OutTRMSType | undefined> = {
       pubkeys.push(elm);
     }
     if (!Number.isSafeInteger(m) || m < 1 || m > pubkeys.length || pubkeys.length > 999) return;
-    return { type: 'tr_ms', pubkeys, m } as TRet<OutTRMSType | undefined>;
+    return { type: 'tr_ms', pubkeys, m } as OutTRMSType | undefined;
   },
-  decode: (to: TArg<OutTRMSType>): TRet<OptScript> => {
+  decode: (to: OutTRMSType): OptScript => {
     if (to.type !== 'tr_ms') return;
     const out: ScriptType = [to.pubkeys[0], 'CHECKSIG'];
     for (let i = 1; i < to.pubkeys.length; i++) out.push(to.pubkeys[i], 'CHECKSIGADD');
     // This branch assumes `m` was already validated as an integer ScriptNum;
     // fractional JS numbers would otherwise serialize as a different threshold.
     out.push(to.m, 'NUMEQUAL');
-    return out as TRet<OptScript>;
+    return out as OptScript;
   },
 };
 
 // Unknown output type
 type OutUnknownType = { type: 'unknown'; script: Bytes };
 const OutUnknown: Coder<OptScript, OutUnknownType | undefined> = {
-  encode(from: TArg<ScriptType>): TRet<OutUnknownType | undefined> {
+  encode(from: ScriptType): OutUnknownType | undefined {
     // This is the catch-all fallback for scripts no structured coder recognized,
     // so earlier matchers must return `undefined` instead of throwing on mismatch.
     // Because this reserializes the parsed Script AST, unknown scripts preserve
     // semantics but not original non-minimal push spellings.
-    return { type: 'unknown', script: Script.encode(from) } as TRet<OutUnknownType | undefined>;
+    return { type: 'unknown', script: Script.encode(from) } as OutUnknownType | undefined;
   },
-  decode: (to: TArg<OutUnknownType>): TRet<OptScript> =>
+  decode: (to: OutUnknownType): OptScript =>
     // This reparses `unknown.script` through the semantic Script codec, so raw
     // bytes must still be syntactically parseable and may canonicalize on re-encode.
-    (to.type === 'unknown' ? Script.decode(to.script) : undefined) as TRet<OptScript>,
+    (to.type === 'unknown' ? Script.decode(to.script) : undefined) as OptScript,
 };
 // /Payments
 
@@ -350,22 +350,20 @@ export type CustomScript = Coder<OptScript, CustomScriptOut | undefined> & {
  * OutScript.decode(pay.script);
  * ```
  */
-export const OutScript: TRet<
-  P.CoderType<
-    NonNullable<
-      | OutP2AType
-      | OutPKType
-      | OutPKHType
-      | OutSHType
-      | OutWSHType
-      | OutWPKHType
-      | OutMSType
-      | OutTRType
-      | OutTRNSType
-      | OutTRMSType
-      | OutUnknownType
-      | undefined
-    >
+export const OutScript: P.CoderType<
+  NonNullable<
+    | OutP2AType
+    | OutPKType
+    | OutPKHType
+    | OutSHType
+    | OutWSHType
+    | OutWPKHType
+    | OutMSType
+    | OutTRType
+    | OutTRNSType
+    | OutTRMSType
+    | OutUnknownType
+    | undefined
   >
 > = /* @__PURE__ */ (() =>
   Object.freeze(
@@ -408,22 +406,20 @@ export const OutScript: TRet<
       }
       return i;
     })
-  ))() as TRet<
-  P.CoderType<
-    NonNullable<
-      | OutP2AType
-      | OutPKType
-      | OutPKHType
-      | OutSHType
-      | OutWSHType
-      | OutWPKHType
-      | OutMSType
-      | OutTRType
-      | OutTRNSType
-      | OutTRMSType
-      | OutUnknownType
-      | undefined
-    >
+  ))() as P.CoderType<
+  NonNullable<
+    | OutP2AType
+    | OutPKType
+    | OutPKHType
+    | OutSHType
+    | OutWSHType
+    | OutWPKHType
+    | OutMSType
+    | OutTRType
+    | OutTRNSType
+    | OutTRMSType
+    | OutUnknownType
+    | undefined
   >
 >;
 /** Type of the output-script coder. */
@@ -450,13 +446,11 @@ export const _WitnessOutScript: OutScriptType = /* @__PURE__ */ (() =>
       },
     })
   ))() as OutScriptType;
-// TRet-wrapping OutScript changes decode() to the normalized descriptor surface, but the local
-// checkScript/Address caches still need an explicit alias that can carry the decode-side `undefined`.
 type AddressValue = NonNullable<ReturnType<OutScriptType['decode']>>;
 type OutScriptValue = AddressValue | undefined;
 
 // Basic sanity check for scripts
-function checkWSH(s: TArg<OutWSHType>, witnessScript: TArg<Bytes>) {
+function checkWSH(s: OutWSHType, witnessScript: Bytes) {
   if (!u.equalBytes(s.hash, u.sha256(witnessScript)))
     throw new Error('checkScript: wsh wrong witnessScript hash');
   // BIP141 only requires the witnessScript hash match; the type-based rejects
@@ -486,11 +480,7 @@ function checkWSH(s: TArg<OutWSHType>, witnessScript: TArg<Bytes>) {
  * checkScript(wrapped.script, wrapped.redeemScript);
  * ```
  */
-export function checkScript(
-  script?: TArg<Bytes>,
-  redeemScript?: TArg<Bytes>,
-  witnessScript?: TArg<Bytes>
-): void {
+export function checkScript(script?: Bytes, redeemScript?: Bytes, witnessScript?: Bytes): void {
   let hasWsh = false;
   let r: OutScriptValue = undefined;
   if (script) {
@@ -520,13 +510,13 @@ export function checkScript(
     if (r === undefined) r = _WitnessOutScript.decode(redeemScript) as OutScriptValue;
     if (r?.type === 'wsh') {
       hasWsh = true;
-      if (witnessScript) checkWSH(r as TArg<OutWSHType>, witnessScript);
+      if (witnessScript) checkWSH(r as OutWSHType, witnessScript);
     }
   }
   if (witnessScript && !hasWsh) throw new Error('checkScript: witnessScript without P2WSH');
 }
 
-function uniqPubkey(pubkeys: TArg<Bytes[]>, type: u.PubT) {
+function uniqPubkey(pubkeys: Bytes[], type: u.PubT) {
   const map: Record<string, boolean> = {};
   for (const pub of pubkeys) {
     u.validatePubkey(pub, type);
@@ -554,7 +544,7 @@ export type P2PK = {
   /** Payment-script tag for pay-to-public-key outputs. */
   type: 'pk';
   /** Serialized `pubkey CHECKSIG` script. */
-  script: TRet<Bytes>;
+  script: Bytes;
 };
 /**
  * Builds a pay-to-public-key script.
@@ -570,16 +560,13 @@ export type P2PK = {
  * p2pk(hex.decode('0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'));
  * ```
  */
-export const p2pk = (
-  pubkey: TArg<Bytes>,
-  _network: BTC_NETWORK = NETWORK
-): TRet<Extends<P2PK, P2Ret>> => {
+export const p2pk = (pubkey: Bytes, _network: BTC_NETWORK = NETWORK): Extends<P2PK, P2Ret> => {
   // network is unused
   if (!isValidPubkey(pubkey, u.PubT.ecdsa)) throw new Error('P2PK: invalid publicKey');
   return {
     type: 'pk',
     script: OutScript.encode({ type: 'pk', pubkey }),
-  } as const as TRet<Extends<P2PK, P2Ret>>;
+  } as const as Extends<P2PK, P2Ret>;
 };
 
 /** Pay-to-public-key-hash output descriptor. */
@@ -587,11 +574,11 @@ export type P2PKH = {
   /** Payment-script tag for pay-to-public-key-hash outputs. */
   type: 'pkh';
   /** Serialized P2PKH script. */
-  script: TRet<Bytes>;
+  script: Bytes;
   /** Base58Check address for the descriptor. */
   address: string;
   /** HASH160 committed by the script. */
-  hash: TRet<Bytes>;
+  hash: Bytes;
 };
 /**
  * Builds a P2PKH output from a public key.
@@ -607,10 +594,7 @@ export type P2PKH = {
  * p2pkh(hex.decode('0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'));
  * ```
  */
-export const p2pkh = (
-  publicKey: TArg<Bytes>,
-  network: BTC_NETWORK = NETWORK
-): TRet<Extends<P2PKH, P2Ret>> => {
+export const p2pkh = (publicKey: Bytes, network: BTC_NETWORK = NETWORK): Extends<P2PKH, P2Ret> => {
   if (!isValidPubkey(publicKey, u.PubT.ecdsa)) throw new Error('P2PKH: invalid publicKey');
   const hash = u.hash160(publicKey);
   return {
@@ -618,7 +602,7 @@ export const p2pkh = (
     script: OutScript.encode({ type: 'pkh', hash }),
     address: Address(network).encode({ type: 'pkh', hash }),
     hash,
-  } as const as TRet<Extends<P2PKH, P2Ret>>;
+  } as const as Extends<P2PKH, P2Ret>;
 };
 
 /** Shared fields for pay-to-script-hash outputs. */
@@ -626,16 +610,16 @@ export type P2SHBase = {
   /** Payment-script tag for pay-to-script-hash outputs. */
   type: 'sh';
   /** Child script wrapped by the P2SH output. */
-  redeemScript: TRet<Bytes>;
+  redeemScript: Bytes;
   /** Serialized P2SH script. */
-  script: TRet<Bytes>;
+  script: Bytes;
   /** Base58Check address for the descriptor. */
   address: string;
   /** HASH160 committed by the script. */
-  hash: TRet<Bytes>;
+  hash: Bytes;
 };
 /** P2SH descriptor with an embedded witness script. */
-export type P2SHWithWitness = P2SHBase & { witnessScript: TRet<Bytes> };
+export type P2SHWithWitness = P2SHBase & { witnessScript: Bytes };
 /** P2SH descriptor without an embedded witness script. */
 export type P2SHWithoutWitness = Omit<P2SHBase, 'witnessScript'>;
 /** Conditional P2SH return type for wrapped scripts. */
@@ -644,7 +628,7 @@ export type P2SHReturn<T extends P2Ret> = T extends { witnessScript: Bytes }
   : P2SHWithoutWitness;
 
 const checkCanonicalScript = (
-  script: TArg<Bytes>,
+  script: Bytes,
   name: 'redeemScript' | 'witnessScript',
   allowNonCanonicalScript: boolean
 ): void => {
@@ -677,10 +661,10 @@ const checkCanonicalScript = (
  * ```
  */
 export const p2sh = <T extends P2Ret>(
-  child: TArg<T>,
+  child: T,
   network: BTC_NETWORK = NETWORK,
   allowNonCanonicalScript = false
-): TRet<Extends<P2SHReturn<T>, P2Ret>> => {
+): Extends<P2SHReturn<T>, P2Ret> => {
   u.validateObject(child as Record<string, any>, {}, {}, 'child');
   // It is already tested inside noble-hashes and checkScript
   // BIP16 redeemScripts are pushed by scriptSig, so anything over the 520-byte pushed-element
@@ -706,7 +690,7 @@ export const p2sh = <T extends P2Ret>(
       address,
       hash,
       witnessScript: c.witnessScript,
-    } as unknown as TRet<Extends<P2SHReturn<T>, P2Ret>>;
+    } as unknown as Extends<P2SHReturn<T>, P2Ret>;
   } else {
     return {
       type: 'sh',
@@ -714,7 +698,7 @@ export const p2sh = <T extends P2Ret>(
       script,
       address,
       hash,
-    } as unknown as TRet<Extends<P2SHReturn<T>, P2Ret>>;
+    } as unknown as Extends<P2SHReturn<T>, P2Ret>;
   }
 };
 
@@ -723,13 +707,13 @@ export type P2WSH = {
   /** Payment-script tag for pay-to-witness-script-hash outputs. */
   type: 'wsh';
   /** Child script committed by the witness program. */
-  witnessScript: TRet<Bytes>;
+  witnessScript: Bytes;
   /** Serialized P2WSH script. */
-  script: TRet<Bytes>;
+  script: Bytes;
   /** Bech32 address for the descriptor. */
   address: string;
   /** SHA256 committed by the witness program. */
-  hash: TRet<Bytes>;
+  hash: Bytes;
 };
 /**
  * Wraps a child script inside native SegWit P2WSH.
@@ -747,10 +731,10 @@ export type P2WSH = {
  * ```
  */
 export const p2wsh = (
-  child: TArg<P2Ret>,
+  child: P2Ret,
   network: BTC_NETWORK = NETWORK,
   allowNonCanonicalScript = false
-): TRet<Extends<P2WSH, P2Ret>> => {
+): Extends<P2WSH, P2Ret> => {
   u.validateObject(child as Record<string, any>, {}, {}, 'child');
   const cs = child.script;
   if (!u.isBytes(cs)) throw new Error(`Wrong script: ${typeof cs}, expected Uint8Array`);
@@ -767,7 +751,7 @@ export const p2wsh = (
     script,
     address: Address(network).encode({ type: 'wsh', hash }),
     hash,
-  } as const as TRet<Extends<P2WSH, P2Ret>>;
+  } as const as Extends<P2WSH, P2Ret>;
 };
 
 /** Pay-to-witness-public-key-hash descriptor. */
@@ -775,11 +759,11 @@ export type P2WPKH = {
   /** Payment-script tag for pay-to-witness-public-key-hash outputs. */
   type: 'wpkh';
   /** Serialized P2WPKH script. */
-  script: TRet<Bytes>;
+  script: Bytes;
   /** Bech32 address for the descriptor. */
   address: string;
   /** HASH160 committed by the witness program. */
-  hash: TRet<Bytes>;
+  hash: Bytes;
 };
 /**
  * Builds a native SegWit P2WPKH output from a public key.
@@ -796,9 +780,9 @@ export type P2WPKH = {
  * ```
  */
 export const p2wpkh = (
-  publicKey: TArg<Bytes>,
+  publicKey: Bytes,
   network: BTC_NETWORK = NETWORK
-): TRet<Extends<P2WPKH, P2Ret>> => {
+): Extends<P2WPKH, P2Ret> => {
   if (!isValidPubkey(publicKey, u.PubT.ecdsa)) throw new Error('P2WPKH: invalid publicKey');
   // BIP 143 default policy: version-0 witness programs MUST use 33-byte compressed ECDSA keys.
   if (publicKey.length === 65) throw new Error('P2WPKH: uncompressed public key');
@@ -808,7 +792,7 @@ export const p2wpkh = (
     script: OutScript.encode({ type: 'wpkh', hash }),
     address: Address(network).encode({ type: 'wpkh', hash }),
     hash,
-  } as const as TRet<Extends<P2WPKH, P2Ret>>;
+  } as const as Extends<P2WPKH, P2Ret>;
 };
 
 /** Bare multisig output descriptor. */
@@ -816,7 +800,7 @@ export type P2MS = {
   /** Payment-script tag for bare multisig outputs. */
   type: 'ms';
   /** Serialized bare multisig script. */
-  script: TRet<Bytes>;
+  script: Bytes;
 };
 /**
  * Builds a bare multisig script.
@@ -835,16 +819,16 @@ export type P2MS = {
  */
 export const p2ms = (
   m: number,
-  pubkeys: TArg<Bytes[]>,
+  pubkeys: Bytes[],
   allowSamePubkeys = false
-): TRet<Extends<P2MS, P2Ret>> => {
+): Extends<P2MS, P2Ret> => {
   // BIP 11 only standardized bare multisig up to 3 keys; this helper still permits up to 16
   // because the same script shape is commonly wrapped by p2sh()/p2wsh() instead of used bare.
   if (!allowSamePubkeys) uniqPubkey(pubkeys, u.PubT.ecdsa);
   return {
     type: 'ms',
     script: OutScript.encode({ type: 'ms', pubkeys, m }),
-  } as const as TRet<Extends<P2MS, P2Ret>>;
+  } as const as Extends<P2MS, P2Ret>;
 };
 
 /** Internal taproot hash tree without merkle paths. */
@@ -852,10 +836,10 @@ export type HashedTree =
   | { type: 'leaf'; version?: number; script: Bytes; hash: Bytes }
   | { type: 'branch'; left: HashedTree; right: HashedTree; hash: Bytes };
 function checkTaprootScript(
-  script: TArg<Bytes>,
-  internalPubKey: TArg<Bytes>,
+  script: Bytes,
+  internalPubKey: Bytes,
   allowUnknownOutputs = false,
-  customScripts?: TArg<CustomScript[]>
+  customScripts?: CustomScript[]
 ) {
   const out = OutScript.decode(script);
   if (out.type === 'unknown') {
@@ -954,7 +938,7 @@ type _TaprootTreeInternal = {
  * ]);
  * ```
  */
-export function taprootListToTree(taprootList: TArg<TaprootScriptList>): TRet<TaprootScriptTree> {
+export function taprootListToTree(taprootList: TaprootScriptList): TaprootScriptTree {
   u.aarray<TaprootScriptList[number]>(taprootList, 'taprootList', (leaf, title) => {
     // p2tr reduces non-binary trees through this helper, so nested branch arrays are valid here.
     if (Array.isArray(leaf)) return;
@@ -984,7 +968,7 @@ export function taprootListToTree(taprootList: TArg<TaprootScriptList>): TRet<Ta
   }
   // At this point there is always 1 element in lst
   const last = lst[0];
-  return (last?.childs || last) as TRet<TaprootScriptTree>;
+  return (last?.childs || last) as TaprootScriptTree;
 }
 
 /** Taproot leaf with its merkle path. */
@@ -1012,12 +996,9 @@ export type HashedTreeWithPath =
       path: Bytes[];
     };
 
-function taprootAddPath(
-  tree: TArg<HashedTree>,
-  path: TArg<Bytes[]> = []
-): TRet<HashedTreeWithPath> {
+function taprootAddPath(tree: HashedTree, path: Bytes[] = []): HashedTreeWithPath {
   if (!tree) throw new Error(`taprootAddPath: empty tree`);
-  if (tree.type === 'leaf') return { ...tree, path } as TRet<HashedTreeWithPath>;
+  if (tree.type === 'leaf') return { ...tree, path } as HashedTreeWithPath;
   if (tree.type !== 'branch') throw new Error(`taprootAddPath: wrong type=${tree}`);
   return {
     ...tree,
@@ -1026,25 +1007,25 @@ function taprootAddPath(
     // current sibling before descending into the child subtree.
     left: taprootAddPath(tree.left, [tree.right.hash, ...path]),
     right: taprootAddPath(tree.right, [tree.left.hash, ...path]),
-  } as TRet<HashedTreeWithPath>;
+  } as HashedTreeWithPath;
 }
-function taprootWalkTree(tree: TArg<HashedTreeWithPath>): TRet<TaprootLeaf[]> {
+function taprootWalkTree(tree: HashedTreeWithPath): TaprootLeaf[] {
   if (!tree) throw new Error(`taprootAddPath: empty tree`);
-  if (tree.type === 'leaf') return [tree] as TRet<TaprootLeaf[]>;
+  if (tree.type === 'leaf') return [tree] as TaprootLeaf[];
   if (tree.type !== 'branch') throw new Error(`taprootWalkTree: wrong type=${tree}`);
   // Keep a stable left-to-right DFS leaf order when flattening the annotated tree.
-  return [...taprootWalkTree(tree.left), ...taprootWalkTree(tree.right)] as TRet<TaprootLeaf[]>;
+  return [...taprootWalkTree(tree.left), ...taprootWalkTree(tree.right)] as TaprootLeaf[];
 }
 
 // BIP 341 control blocks can encode at most 128 sibling hashes.
 const TAPROOT_MAX_DEPTH = 128;
 function taprootHashTree(
-  tree: TArg<TaprootScriptTree>,
-  internalPubKey: TArg<Bytes>,
+  tree: TaprootScriptTree,
+  internalPubKey: Bytes,
   allowUnknownOutputs = false,
-  customScripts?: TArg<CustomScript[]>,
+  customScripts?: CustomScript[],
   depth = 0
-): TRet<HashedTree> {
+): HashedTree {
   // Reject before inspecting or descending into the next node, which also bounds the
   // recursion used by the path annotation and tree-flattening passes below.
   if (depth > TAPROOT_MAX_DEPTH)
@@ -1071,7 +1052,7 @@ function taprootHashTree(
       version,
       script,
       hash: tapLeafHash(script, tapLeafVersion(version)),
-    } as TRet<HashedTree>;
+    } as HashedTree;
   }
   // If tree / branch is not binary tree, convert it
   if (tree.length !== 2) tree = taprootListToTree(tree as TaprootNode[]) as TaprootNode[];
@@ -1101,7 +1082,7 @@ function taprootHashTree(
     left,
     right,
     hash: u.tagSchnorr('TapBranch', lH, rH),
-  } as TRet<HashedTree>;
+  } as HashedTree;
 }
 
 /** Default tapleaf version used by taproot script-path outputs before adding the parity bit. */
@@ -1128,7 +1109,7 @@ const tapLeafVersion = (version: number | undefined): number => {
  * tapLeafHash(new Uint8Array([0x51]));
  * ```
  */
-export const tapLeafHash = (script: TArg<Bytes>, version: number = TAP_LEAF_VERSION): TRet<Bytes> =>
+export const tapLeafHash = (script: Bytes, version: number = TAP_LEAF_VERSION): Bytes =>
   u.tagSchnorr('TapLeaf', new Uint8Array([tapLeafVersion(version)]), VarBytes.encode(script));
 
 // Works as key OR tree.
@@ -1158,26 +1139,26 @@ export type P2TRRet<T> = T extends TaprootScriptTree ? P2TR_TREE : P2TR;
  * ```
  */
 export function p2tr(
-  internalPubKey: TArg<Bytes | string>,
+  internalPubKey: Bytes | string,
   tree?: undefined,
   network?: BTC_NETWORK,
   allowUnknownOutputs?: boolean,
-  customScripts?: TArg<CustomScript[]>
-): TRet<Extends<P2TR, P2Ret>>;
+  customScripts?: CustomScript[]
+): Extends<P2TR, P2Ret>;
 export function p2tr(
-  internalPubKey: TArg<Bytes | string | undefined>,
-  tree: TArg<TaprootScriptTree>,
+  internalPubKey: Bytes | string | undefined,
+  tree: TaprootScriptTree,
   network?: BTC_NETWORK,
   allowUnknownOutputs?: boolean,
-  customScripts?: TArg<CustomScript[]>
-): TRet<Extends<P2TR_TREE, P2Ret>>;
+  customScripts?: CustomScript[]
+): Extends<P2TR_TREE, P2Ret>;
 export function p2tr(
-  internalPubKey?: TArg<Bytes | string>,
-  tree?: TArg<TaprootScriptTree>,
+  internalPubKey?: Bytes | string,
+  tree?: TaprootScriptTree,
   network: BTC_NETWORK = NETWORK,
   allowUnknownOutputs = false,
-  customScripts?: TArg<CustomScript[]>
-): TRet<Extends<P2TR & Partial<P2TR_TREE>, P2Ret>> {
+  customScripts?: CustomScript[]
+): Extends<P2TR & Partial<P2TR_TREE>, P2Ret> {
   // Unspendable
   if (!internalPubKey && !tree) throw new Error('p2tr: should have pubKey or scriptTree (or both)');
   const pubKey =
@@ -1217,7 +1198,7 @@ export function p2tr(
       leaves,
       tapLeafScript,
       tapMerkleRoot,
-    } as const as TRet<Extends<P2TR_TREE, P2Ret>>;
+    } as const as Extends<P2TR_TREE, P2Ret>;
   } else {
     // BIP 341 / BIP 86: key-only Taproot still tweaks with the empty Merkle root so the
     // output commits to an unspendable script path instead of leaving the key untweaked.
@@ -1230,7 +1211,7 @@ export function p2tr(
       tweakedPubkey,
       // PSBT stuff
       tapInternalKey: pubKey,
-    } as const as TRet<Extends<P2TR, P2Ret>>;
+    } as const as Extends<P2TR, P2Ret>;
   }
 }
 
@@ -1312,7 +1293,7 @@ export type P2TR_NS = {
   /** Payment-script tag for taproot `CHECKSIGVERIFY` leaf scripts. */
   type: 'tr_ns';
   /** Serialized tapscript leaf. */
-  script: TRet<Bytes>;
+  script: Bytes;
 };
 /**
  * Builds the leaf set for an M-of-N `CHECKSIGVERIFY` taproot policy.
@@ -1332,9 +1313,9 @@ export type P2TR_NS = {
  */
 export const p2tr_ns = (
   m: number,
-  pubkeys: TArg<Bytes[]>,
+  pubkeys: Bytes[],
   allowSamePubkeys = false
-): TRet<Extends<P2TR_NS, P2Ret>[]> => {
+): Extends<P2TR_NS, P2Ret>[] => {
   anumber(m, 'm');
   if (m > 999) throw new Error('OutScript/tr_ns: invalid params');
   // Enforce the allocation bound before doing curve work on an attacker-controlled key list.
@@ -1351,8 +1332,8 @@ export const p2tr_ns = (
     return {
       type: 'tr_ns',
       script: Script.encode(ops),
-    } as const as TRet<Extends<P2TR_NS, P2Ret>>;
-  }) as TRet<Extends<P2TR_NS, P2Ret>[]>;
+    } as const as Extends<P2TR_NS, P2Ret>;
+  }) as Extends<P2TR_NS, P2Ret>[];
 };
 // Taproot public key (case of p2tr_ns)
 /** Single-key taproot leaf descriptor. */
@@ -1373,7 +1354,7 @@ export type P2TR_PK = P2TR_NS;
  * p2tr_pk(hex.decode('f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9'));
  * ```
  */
-export const p2tr_pk = (pubkey: TArg<Bytes>): TRet<Extends<P2TR_PK, P2Ret>> =>
+export const p2tr_pk = (pubkey: Bytes): Extends<P2TR_PK, P2Ret> =>
   p2tr_ns(1, [pubkey], undefined)[0];
 
 /** Taproot `CHECKSIGADD` multisig leaf descriptor. */
@@ -1381,7 +1362,7 @@ export type P2TR_MS = {
   /** Payment-script tag for taproot `CHECKSIGADD` leaf scripts. */
   type: 'tr_ms';
   /** Serialized tapscript leaf. */
-  script: TRet<Bytes>;
+  script: Bytes;
 };
 /**
  * Builds a `CHECKSIGADD` taproot multisig leaf.
@@ -1400,14 +1381,14 @@ export type P2TR_MS = {
  */
 export function p2tr_ms(
   m: number,
-  pubkeys: TArg<Bytes[]>,
+  pubkeys: Bytes[],
   allowSamePubkeys = false
-): TRet<Extends<P2TR_MS, P2Ret>> {
+): Extends<P2TR_MS, P2Ret> {
   if (!allowSamePubkeys) uniqPubkey(pubkeys, u.PubT.schnorr);
   return {
     type: 'tr_ms',
     script: OutScript.encode({ type: 'tr_ms', pubkeys, m }),
-  } as const as TRet<Extends<P2TR_MS, P2Ret>>;
+  } as const as Extends<P2TR_MS, P2Ret>;
 }
 
 // Simple pubkey address, without complex scripts
@@ -1429,7 +1410,7 @@ export function p2tr_ms(
  */
 export function getAddress(
   type: 'pkh' | 'wpkh' | 'tr',
-  privKey: TArg<Bytes>,
+  privKey: Bytes,
   network: BTC_NETWORK = NETWORK
 ): string {
   u.astring(type, 'type');
@@ -1446,8 +1427,8 @@ export function getAddress(
 
 // BIP67 defines canonical multisig ordering only for compressed pubkeys; this helper still sorts
 // raw bytes generically, and higher-level callers may accept uncompressed participants for compat.
-export const _sortPubkeys = (pubkeys: TArg<Bytes[]>): TRet<Bytes[]> =>
-  Array.from(pubkeys).sort(u.compareBytes) as TRet<Bytes[]>;
+export const _sortPubkeys = (pubkeys: Bytes[]): Bytes[] =>
+  Array.from(pubkeys).sort(u.compareBytes) as Bytes[];
 
 /**
  * Builds a classic M-of-N multisig output, wrapped in P2SH or P2WSH.
@@ -1473,17 +1454,17 @@ export const _sortPubkeys = (pubkeys: TArg<Bytes[]>): TRet<Bytes[]> =>
  */
 export function multisig(
   m: number,
-  pubkeys: TArg<Bytes[]>,
+  pubkeys: Bytes[],
   sorted = false,
   witness = false,
   network: BTC_NETWORK = NETWORK
-): TRet<P2Ret> {
+): P2Ret {
   // BIP 143 default policy: version-0 witness programs should use compressed ECDSA pubkeys only;
   // witness multisig callers must avoid uncompressed keys because p2ms accepts generic ECDSA encodings.
   // BIP 16 caps spendable compressed-key P2SH multisig at 15 pubkeys because larger redeem scripts
   // exceed the 520-byte push limit; use witness=true for larger classic multisig sets.
   const ms = p2ms(m, sorted ? _sortPubkeys(pubkeys) : pubkeys);
-  return (witness ? p2wsh(ms, network) : p2sh(ms, network)) as TRet<P2Ret>;
+  return (witness ? p2wsh(ms, network) : p2sh(ms, network)) as P2Ret;
 }
 
 /**
@@ -1508,32 +1489,32 @@ export function multisig(
  */
 export function sortedMultisig(
   m: number,
-  pubkeys: TArg<Bytes[]>,
+  pubkeys: Bytes[],
   witness = false,
   network: BTC_NETWORK = NETWORK
-): TRet<P2Ret> {
+): P2Ret {
   // BIP67 canonical multisig is compressed-only, but this wrapper intentionally keeps the generic
   // sorted-multisig behavior and still allows uncompressed participant keys for compatibility.
-  return multisig(m, pubkeys, true, witness, network) as TRet<P2Ret>;
+  return multisig(m, pubkeys, true, witness, network) as P2Ret;
 }
 
 const base58check = /* @__PURE__ */ createBase58check(u.sha256);
 
-function validateWitness(version: number, data: TArg<Bytes>) {
+function validateWitness(version: number, data: Bytes) {
   if (data.length < 2 || data.length > 40) throw new Error('Witness: invalid length');
   if (version > 16) throw new Error('Witness: invalid version');
   if (version === 0 && !(data.length === 20 || data.length === 32))
     throw new Error('Witness: invalid length for version');
 }
 
-function programToWitness(version: number, data: TArg<Bytes>, network = NETWORK) {
+function programToWitness(version: number, data: Bytes, network = NETWORK) {
   validateWitness(version, data);
   // BIP 350 keeps segwit v0 on Bech32, while witness versions 1+ switch to Bech32m.
   const coder = version === 0 ? bech32 : bech32m;
   return coder.encode(network.bech32, [version].concat(coder.toWords(data)));
 }
 
-function formatKey(hashed: TArg<Bytes>, prefix: number[]): string {
+function formatKey(hashed: Bytes, prefix: number[]): string {
   // Legacy Base58Check paths all serialize [version-byte || payload] before checksumming.
   return base58check.encode(u.concatBytes(Uint8Array.from(prefix), hashed));
 }
@@ -1549,23 +1530,23 @@ function formatKey(hashed: TArg<Bytes>, prefix: number[]): string {
  * coder.encode(new Uint8Array(32).fill(1));
  * ```
  */
-export function WIF(network: BTC_NETWORK = NETWORK): TRet<Coder<Bytes, string>> {
+export function WIF(network: BTC_NETWORK = NETWORK): Coder<Bytes, string> {
   return {
-    encode(privKey: TArg<Bytes>) {
+    encode(privKey: Bytes) {
       // Compressed WIF is exactly 32 private-key bytes plus the 0x01 suffix; shorter or longer
       // inputs must be rejected instead of being silently padded or truncated by subarray().
       abytes(privKey, 32, 'privKey');
       const compressed = u.concatBytes(privKey, new Uint8Array([0x01]));
       return formatKey(compressed.subarray(0, 33), [network.wif]);
     },
-    decode(wif: string): TRet<Bytes> {
+    decode(wif: string): Bytes {
       let parsed = base58check.decode(wif);
       if (parsed[0] !== network.wif) throw new Error('Wrong WIF prefix');
       parsed = parsed.subarray(1);
       // Check what it is. Compressed flag?
       if (parsed.length !== 33) throw new Error('Wrong WIF length');
       if (parsed[32] !== 0x01) throw new Error('Wrong WIF postfix');
-      return parsed.subarray(0, -1) as TRet<Bytes>;
+      return parsed.subarray(0, -1) as Bytes;
     },
   };
 }
@@ -1584,10 +1565,10 @@ export function WIF(network: BTC_NETWORK = NETWORK): TRet<Coder<Bytes, string>> 
  * coder.encode(p2wpkh(pubECDSA(randomPrivateKeyBytes())));
  * ```
  */
-export function Address(network: BTC_NETWORK = NETWORK): TRet<P.Coder<AddressValue, string>> {
+export function Address(network: BTC_NETWORK = NETWORK): P.Coder<AddressValue, string> {
   u.validateObject(network as Record<string, any>, {}, {}, 'network');
   return {
-    encode(from: TArg<AddressValue>): string {
+    encode(from: AddressValue): string {
       u.validateObject(from as Record<string, any>, {}, {}, 'from');
       const { type } = from;
       u.astring(type, 'from.type');
@@ -1600,7 +1581,7 @@ export function Address(network: BTC_NETWORK = NETWORK): TRet<P.Coder<AddressVal
       else if (type === 'sh') return formatKey(from.hash, [network.scriptHash]);
       throw new Error(`Unknown address type=${type}`);
     },
-    decode(address: string): TRet<AddressValue> {
+    decode(address: string): AddressValue {
       u.astring(address, 'address');
       if (address.length < 14 || address.length > 74) throw new Error('Invalid address length');
       // Bech32
@@ -1618,14 +1599,13 @@ export function Address(network: BTC_NETWORK = NETWORK): TRet<P.Coder<AddressVal
         const [version, ...program] = res.words;
         const data = bech32.fromWords(program);
         validateWitness(version, data);
-        if (version === 0 && data.length === 32)
-          return { type: 'wsh', hash: data } as TRet<AddressValue>;
+        if (version === 0 && data.length === 32) return { type: 'wsh', hash: data } as AddressValue;
         else if (version === 0 && data.length === 20)
-          return { type: 'wpkh', hash: data } as TRet<AddressValue>;
+          return { type: 'wpkh', hash: data } as AddressValue;
         else if (version === 1 && data.length === 32)
-          return { type: 'tr', pubkey: data } as TRet<AddressValue>;
+          return { type: 'tr', pubkey: data } as AddressValue;
         else if (version === 1 && u.equalBytes(data, P2A_PROGRAM))
-          return { type: 'p2a', script: Script.encode([1, data]) } as TRet<AddressValue>;
+          return { type: 'p2a', script: Script.encode([1, data]) } as AddressValue;
         // Future witness versions can still be valid addresses, but this helper
         // only returns typed descriptors for recognized v0, taproot and P2A templates.
         else throw new Error('Unknown witness program');
@@ -1634,12 +1614,12 @@ export function Address(network: BTC_NETWORK = NETWORK): TRet<P.Coder<AddressVal
       if (data.length !== 21) throw new Error('Invalid base58 address');
       // Pay To Public Key Hash
       if (data[0] === network.pubKeyHash) {
-        return { type: 'pkh', hash: data.slice(1) } as TRet<AddressValue>;
+        return { type: 'pkh', hash: data.slice(1) } as AddressValue;
       } else if (data[0] === network.scriptHash) {
         return {
           type: 'sh',
           hash: data.slice(1),
-        } as TRet<AddressValue>;
+        } as AddressValue;
       }
       throw new Error(`Invalid address prefix=${data[0]}`);
     },

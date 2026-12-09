@@ -16,8 +16,6 @@ import {
   compareBytes,
   equalBytes,
   PubT,
-  type TArg,
-  type TRet,
   validateObject,
   validatePubkey,
 } from './utils.ts';
@@ -67,9 +65,6 @@ const SignatureSchnorr: P.CoderType<Bytes> = /* @__PURE__ */ (() =>
       throw new Error('Schnorr signature should be 64 or 65 bytes long');
     return sig;
   }))();
-// PSBTInput.finalScriptWitness should keep the historical decoded witness-stack shape even though
-// the exported RawWitness coder now uses TRet for declaration stability.
-const RawWitnessWire = RawWitness as unknown as P.CoderType<Bytes[]>;
 
 // BIP174 stores the 4-byte master fingerprint as-is, then appends each child index in
 // 32-bit little-endian order; cross-field checks like xpub depth matching live above this.
@@ -232,7 +227,7 @@ type MuSig2Key = {
 // the optional hash distinct while preserving the exact 66/98-byte wire encoding.
 const MuSig2Key = /* @__PURE__ */ (() =>
   P.apply(BytesInf, {
-    decode: (key: TArg<MuSig2Key>) => {
+    decode: (key: MuSig2Key) => {
       const _key = key as MuSig2Key;
       return concatBytes(
         PubKeyECDSACompressed.encode(_key.participantPubkey),
@@ -240,7 +235,7 @@ const MuSig2Key = /* @__PURE__ */ (() =>
         _key.leafHash === undefined ? P.EMPTY : Bytes32.encode(_key.leafHash)
       );
     },
-    encode: (raw: TArg<Bytes>): TRet<MuSig2Key> => {
+    encode: (raw: Bytes): MuSig2Key => {
       const _raw = raw as Bytes;
       if (_raw.length !== 66 && _raw.length !== 98)
         throw new Error(`MuSig2 key: expected 66 or 98 bytes, got ${_raw.length}`);
@@ -249,7 +244,7 @@ const MuSig2Key = /* @__PURE__ */ (() =>
         aggregatePubkey: PubKeyECDSACompressed.decode(_raw.subarray(33, 66)),
       };
       if (_raw.length === 98) key.leafHash = Bytes32.decode(_raw.subarray(66));
-      return key as TRet<MuSig2Key>;
+      return key as MuSig2Key;
     },
   }))();
 const SilentPaymentInfo = /* @__PURE__ */ (() =>
@@ -350,7 +345,7 @@ export const PSBTInput = /* @__PURE__ */ (() => Object.freeze({
   witnessScript:          PSBTInfo(0x05, false,               BytesInf,          [],  [0, 2], false),
   bip32Derivation:        PSBTInfo(0x06, PubKeyECDSA,         BIP32Der,          [],  [0, 2], false),
   finalScriptSig:         PSBTInfo(0x07, false,               BytesInf,          [],  [0, 2], false),
-  finalScriptWitness:     PSBTInfo(0x08, false,               RawWitnessWire,    [],  [0, 2], false),
+  finalScriptWitness:     PSBTInfo(0x08, false,               RawWitness,        [],  [0, 2], false),
   porCommitment:          PSBTInfo(0x09, false,               BytesInf,          [],  [0, 2], false),
   ripemd160:              PSBTInfo(0x0a, Bytes20,             BytesInf,          [],  [0, 2], false),
   sha256:                 PSBTInfo(0x0b, Bytes32,             BytesInf,          [],  [0, 2], false),
@@ -520,7 +515,7 @@ export type PSBTKeyMapKeys<T extends PSBTKeyMap> = {
     : [P.UnwrapCoder<T[K][1]>, P.UnwrapCoder<T[K][2]>][];
 } & PSBTUnknownFields;
 // Key cannot be 'unknown', value coder cannot be array for elements with empty key
-function PSBTKeyMap<T extends PSBTKeyMap>(psbtEnum: T): TRet<P.CoderType<PSBTKeyMapKeys<T>>> {
+function PSBTKeyMap<T extends PSBTKeyMap>(psbtEnum: T): P.CoderType<PSBTKeyMapKeys<T>> {
   // -> Record<type, [keyName, ...coders]>
   const byType: Record<number, [string, PSBTKeyCoder, P.CoderType<any>]> = {};
   for (const k in psbtEnum) {
@@ -528,11 +523,11 @@ function PSBTKeyMap<T extends PSBTKeyMap>(psbtEnum: T): TRet<P.CoderType<PSBTKey
     byType[num] = [k, kc, vc];
   }
   return P.wrap({
-    encodeStream: (w: P.Writer, value: TArg<PSBTKeyMapKeys<T>>) => {
+    encodeStream: (w: P.Writer, value: PSBTKeyMapKeys<T>) => {
       const _value = value as PSBTKeyMapKeys<T>;
       let out: P.UnwrapCoder<typeof PSBTKeyPair> = [];
       const seen: Record<string, true> = {};
-      const add = (key: P.UnwrapCoder<typeof PSBTUnknownKey>, value: TArg<Bytes>) => {
+      const add = (key: P.UnwrapCoder<typeof PSBTUnknownKey>, value: Bytes) => {
         const _value = value as Bytes;
         // BIP174 defines `<key> := <keylen> <keytype> <keydata>` and says repeated `<keytype>`
         // entries are allowed within one `<map>` as long as the full `<key>` stays unique.
@@ -569,7 +564,7 @@ function PSBTKeyMap<T extends PSBTKeyMap>(psbtEnum: T): TRet<P.CoderType<PSBTKey
       }
       PSBTKeyPair.encodeStream(w, out);
     },
-    decodeStream: (r: P.Reader): TRet<PSBTKeyMapKeys<T>> => {
+    decodeStream: (r: P.Reader): PSBTKeyMapKeys<T> => {
       const raw = PSBTKeyPair.decodeStream(r);
       const out: any = {};
       const noKey: Record<string, true> = {};
@@ -609,9 +604,9 @@ function PSBTKeyMap<T extends PSBTKeyMap>(psbtEnum: T): TRet<P.CoderType<PSBTKey
         if (!out[name]) out[name] = [];
         out[name].push([key, value]);
       }
-      return out as TRet<PSBTKeyMapKeys<T>>;
+      return out as PSBTKeyMapKeys<T>;
     },
-  }) as TRet<P.CoderType<PSBTKeyMapKeys<T>>>;
+  }) as P.CoderType<PSBTKeyMapKeys<T>>;
 }
 
 /**
@@ -789,7 +784,7 @@ export const _DebugPSBT = /* @__PURE__ */ (() =>
 function validatePSBTFields<T extends PSBTKeyMap>(
   version: number,
   info: T,
-  lst: TArg<PSBTKeyMapKeys<T>>
+  lst: PSBTKeyMapKeys<T>
 ) {
   const _lst = lst as PSBTKeyMapKeys<T>;
   // Enforce the BIP174/BIP370 field-table columns directly: reject rows whose
@@ -829,8 +824,8 @@ function validatePSBTFields<T extends PSBTKeyMap>(
 export function cleanPSBTFields<T extends PSBTKeyMap>(
   version: number,
   info: T,
-  lst: TArg<PSBTKeyMapKeys<T>>
-): TRet<PSBTKeyMapKeys<T>> {
+  lst: PSBTKeyMapKeys<T>
+): PSBTKeyMapKeys<T> {
   anumber(version, 'version');
   validateObject(info as Record<string, any>, {}, {}, 'info');
   validateObject(lst as Record<string, any>, {}, {}, 'lst');
@@ -853,7 +848,7 @@ export function cleanPSBTFields<T extends PSBTKeyMap>(
     // TS7 cannot relate the intersection property type when writing through the generic key.
     (out as Record<string, unknown>)[k] = _lst[k];
   }
-  return out as TRet<PSBTKeyMapKeys<T>>;
+  return out as PSBTKeyMapKeys<T>;
 }
 
 function validatePSBT(tx: P.UnwrapCoder<PSBTRaw>): P.UnwrapCoder<PSBTRaw> {
@@ -916,12 +911,12 @@ function validatePSBT(tx: P.UnwrapCoder<PSBTRaw>): P.UnwrapCoder<PSBTRaw> {
  */
 export function mergeKeyMap<T extends PSBTKeyMap>(
   psbtEnum: T,
-  val: TArg<PSBTKeyMapKeys<T>>,
-  cur?: TArg<PSBTKeyMapKeys<T>>,
-  allowedFields?: TArg<readonly (keyof PSBTKeyMapKeys<T>)[]>,
+  val: PSBTKeyMapKeys<T>,
+  cur?: PSBTKeyMapKeys<T>,
+  allowedFields?: readonly (keyof PSBTKeyMapKeys<T>)[],
   unknown: UnknownsArg = 'strip',
   proprietary: UnknownsArg = 'strip'
-): TRet<PSBTKeyMapKeys<T>> {
+): PSBTKeyMapKeys<T> {
   validateObject(psbtEnum as Record<string, any>, {}, {}, 'psbtEnum');
   validateObject(val as Record<string, any>, {}, {}, 'val');
   if (cur !== undefined) validateObject(cur as Record<string, any>, {}, {}, 'cur');
@@ -1035,7 +1030,7 @@ export function mergeKeyMap<T extends PSBTKeyMap>(
   }
   if (unknownMode !== 'ignore') delete res.unknown;
   if (proprietaryMode !== 'ignore') delete res.proprietary;
-  return res as TRet<PSBTKeyMapKeys<T>>;
+  return res as PSBTKeyMapKeys<T>;
 }
 
 /**
@@ -1057,11 +1052,11 @@ export function mergeKeyMap<T extends PSBTKeyMap>(
  */
 export function combineKeyMap<T extends PSBTKeyMap>(
   psbtEnum: T,
-  current: TArg<PSBTKeyMapKeys<T>>,
-  other: TArg<PSBTKeyMapKeys<T>>,
+  current: PSBTKeyMapKeys<T>,
+  other: PSBTKeyMapKeys<T>,
   unknown: UnknownsArg = 'strip',
   proprietary: UnknownsArg = 'strip'
-): TRet<PSBTKeyMapKeys<T>> {
+): PSBTKeyMapKeys<T> {
   validateObject(psbtEnum as Record<string, any>, {}, {}, 'psbtEnum');
   validateObject(current as Record<string, any>, {}, {}, 'current');
   validateObject(other as Record<string, any>, {}, {}, 'other');

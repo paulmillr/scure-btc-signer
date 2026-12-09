@@ -3,7 +3,7 @@ import type { WeierstrassPoint } from '@noble/curves/abstract/weierstrass.js';
 import { aInRange, concatBytes, equalBytes, numberToBytesBE } from '@noble/curves/utils.js';
 import { abytes, anumber, randomBytes } from '@noble/hashes/utils.js';
 import * as P from 'micro-packed';
-import { compareBytes, hasEven, type TArg, type TRet, validateObject } from './utils.ts';
+import { compareBytes, hasEven, validateObject } from './utils.ts';
 
 /*
 MuSig2. This is not the full protocol: only an implementation of primitives from BIP-327.
@@ -106,7 +106,7 @@ const _0n = /* @__PURE__ */ BigInt(0), _1n = /* @__PURE__ */ BigInt(1);
 const compressed = /* @__PURE__ */ (() =>
   P.apply(P.bytes(33), {
     decode: (p: Point) => (isZero(p) ? ZERO : p.toBytes(true)),
-    encode: (b: TArg<Uint8Array>) => (equalBytes(b, ZERO) ? Point.ZERO : Point.fromBytes(b)),
+    encode: (b: Uint8Array) => (equalBytes(b, ZERO) ? Point.ZERO : Point.fromBytes(b)),
   }))();
 // This coder is only for stored secnonce limbs k1/k2, which BIP327 requires to be
 // nonzero scalars in [1, n); tweak scalars use different validation because 0 is allowed there.
@@ -129,12 +129,12 @@ const SecretNonce = /* @__PURE__ */ (() =>
     publicKey: P.bytes(PUBKEY_LEN),
   }))();
 
-function abytesOptional(b: TArg<Uint8Array | undefined>, ...lengths: number[]) {
+function abytesOptional(b: Uint8Array | undefined, ...lengths: number[]) {
   // Optional-byte helper: exact-length checks only happen when callers pass them explicitly.
   if (b !== undefined) abytes(b, ...lengths);
 }
 
-function abytesArray(lst: TArg<Uint8Array[]>, ...lengths: number[]) {
+function abytesArray(lst: Uint8Array[], ...lengths: number[]) {
   // Element-shape helper only: callers still enforce list-size rules like BIP327's 0 < u < 2^32.
   if (!Array.isArray(lst)) throw new TypeError('expected array');
   lst.forEach((i) => abytes(i, ...lengths));
@@ -152,7 +152,7 @@ function aXonly(lst: boolean[]) {
 
 // BIP327/BIP340 treat tagged-hash outputs as big-endian integers reduced mod n for
 // coefficients, nonce scalars, and challenges; this helper is that int(hash_tag(...)) mod n step.
-const taggedInt = (tag: string, ...messages: TArg<Uint8Array[]>) =>
+const taggedInt = (tag: string, ...messages: Uint8Array[]) =>
   Fn.create(Fn.fromBytes(taggedHash(tag, ...messages), true));
 // BIP327 repeatedly says "use x if the point has even Y, otherwise use n - x"; this
 // helper is that parity-conditioned scalar negation for nonce limbs and Q-dependent signs.
@@ -173,8 +173,8 @@ const evenScalar = (p: Point, n: bigint) => (hasEven(p.y) ? n : Fn.neg(n));
  */
 // BIP327 IndividualPubkey is cbytes(d*G): the 33-byte compressed signer key.
 // Aggregate exports use separate x-only encoding and should not call this helper.
-export function IndividualPubkey(seckey: TArg<Uint8Array>): TRet<Uint8Array> {
-  return secp256k1.getPublicKey(seckey, true) as TRet<Uint8Array>;
+export function IndividualPubkey(seckey: Uint8Array): Uint8Array {
+  return secp256k1.getPublicKey(seckey, true) as Uint8Array;
 }
 // Same, but returns Point
 // Base-point multiply helper for the BIP327 x*G steps below. Point.BASE.multiply rejects 0,
@@ -205,35 +205,35 @@ function isZero(point: Point): boolean {
  * ]);
  * ```
  */
-export function sortKeys(publicKeys: TArg<Uint8Array[]>): TRet<Uint8Array[]> {
+export function sortKeys(publicKeys: Uint8Array[]): Uint8Array[] {
   // BIP327 KeySort is defined for non-empty signer-key lists, and this helper returns a sorted copy
   // so callers do not lose their original participant ordering as a side effect of key aggregation.
   abytesArray(publicKeys, PUBKEY_LEN);
   if (!publicKeys.length) throw new RangeError('sortKeys: expected non-empty signer key list');
-  return Array.from(publicKeys).sort(compareBytes) as TRet<Uint8Array[]>;
+  return Array.from(publicKeys).sort(compareBytes) as Uint8Array[];
 }
 
 // Finds second distinct key (to make coefficient 1)
-function getSecondKey(publicKeys: TArg<Uint8Array[]>): TRet<Uint8Array> {
+function getSecondKey(publicKeys: Uint8Array[]): Uint8Array {
   // BIP327 GetSecondKey returns bytes(33, 0) when all signer keys are equal; that sentinel
   // means no key hits the special pk' = pk2 coefficient-1 shortcut in the all-equal case.
   abytesArray(publicKeys, PUBKEY_LEN);
   for (let j = 1; j < publicKeys.length; j++)
-    if (!equalBytes(publicKeys[j], publicKeys[0])) return publicKeys[j] as TRet<Uint8Array>;
-  return ZERO as TRet<Uint8Array>;
+    if (!equalBytes(publicKeys[j], publicKeys[0])) return publicKeys[j] as Uint8Array;
+  return ZERO as Uint8Array;
 }
 
-function keyAggL(publicKeys: TArg<Uint8Array[]>): TRet<Uint8Array> {
+function keyAggL(publicKeys: Uint8Array[]): Uint8Array {
   // BIP327 HashKeys hashes keys in the caller-provided order. Run KeySort first when
   // the surrounding protocol requires the canonical lexicographic participant ordering.
   abytesArray(publicKeys, PUBKEY_LEN);
-  return taggedHash('KeyAgg list', ...publicKeys) as TRet<Uint8Array>;
+  return taggedHash('KeyAgg list', ...publicKeys) as Uint8Array;
 }
 
 function keyAggCoeffInternal(
-  publicKey1: TArg<Uint8Array>,
-  publicKey2: TArg<Uint8Array>,
-  L: TArg<Uint8Array>
+  publicKey1: Uint8Array,
+  publicKey2: Uint8Array,
+  L: Uint8Array
 ): bigint {
   // BIP327 only short-circuits to coefficient 1 for pk' = pk2. When all keys are equal,
   // pk2 is the all-zero sentinel from GetSecondKey, so every real signer key still hashes.
@@ -268,8 +268,8 @@ function keyAggCoeffInternal(
  * ```
  */
 export function keyAggregate(
-  publicKeys: TArg<Uint8Array[]>,
-  tweaks: TArg<Uint8Array[]> = [],
+  publicKeys: Uint8Array[],
+  tweaks: Uint8Array[] = [],
   isXonly: boolean[] = []
 ): KeyAggregate {
   // BIP327 KeyAgg inputs require `0 < u < 2^32`, and ApplyTweak consumes a one-for-one
@@ -328,32 +328,32 @@ export function keyAggregate(
  * keyAggExport(ctx);
  * ```
  */
-export function keyAggExport(ctx: ReturnType<typeof keyAggregate>): TRet<Uint8Array> {
+export function keyAggExport(ctx: ReturnType<typeof keyAggregate>): Uint8Array {
   validateObject(ctx as Record<string, any>, {}, {}, 'ctx');
   if (!(ctx.aggPublicKey instanceof Point))
     throw new TypeError('"ctx.aggPublicKey" expected point, got type=' + typeof ctx.aggPublicKey);
   // BIP327 GetXonlyPubkey returns xbytes(Q), so this is the 32-byte x-only aggregate key
   // instead of the 33-byte compressed SEC1 form.
-  return pointToBytes(ctx.aggPublicKey) as TRet<Uint8Array>;
+  return pointToBytes(ctx.aggPublicKey) as Uint8Array;
 }
 
-function aux(secret: TArg<Uint8Array>, rand: TArg<Uint8Array>): TRet<Uint8Array> {
+function aux(secret: Uint8Array, rand: Uint8Array): Uint8Array {
   // BIP327 NonceGen and DeterministicSign blind the caller-provided 32-byte randomness with
   // hash_MuSig/aux(rand) before hashing the session inputs into nonce scalars.
   const rand2 = taggedHash('MuSig/aux', rand);
   if (secret.length !== rand2.length) throw new Error('Cannot XOR arrays of different lengths');
   const res = new Uint8Array(secret.length);
   for (let i = 0; i < secret.length; i++) res[i] = secret[i] ^ rand2[i];
-  return res as TRet<Uint8Array>;
+  return res as Uint8Array;
 }
 
 const nonceHash = (
-  rand: TArg<Uint8Array>,
-  publicKey: TArg<Uint8Array>,
-  aggPublicKey: TArg<Uint8Array>,
+  rand: Uint8Array,
+  publicKey: Uint8Array,
+  aggPublicKey: Uint8Array,
   i: number,
-  msgPrefixed: TArg<Uint8Array>,
-  extraIn: TArg<Uint8Array>
+  msgPrefixed: Uint8Array,
+  extraIn: Uint8Array
 ): bigint =>
   // BIP327 NonceGen hashes rand || len(pk) || pk || len(aggpk) || aggpk || m_prefixed ||
   // len(extra_in) || extra_in || bytes(1, i - 1), so callers pass i = 0/1 here.
@@ -398,13 +398,13 @@ const nonceHash = (
  * ```
  */
 export function nonceGen(
-  publicKey: TArg<Uint8Array>,
-  secretKey?: TArg<Uint8Array>,
-  aggPublicKey: TArg<Uint8Array> = new Uint8Array(0),
-  msg?: TArg<Uint8Array>,
-  extraIn: TArg<Uint8Array> = new Uint8Array(0),
-  rand: TArg<Uint8Array> = randomBytes(32)
-): TRet<Nonces> {
+  publicKey: Uint8Array,
+  secretKey?: Uint8Array,
+  aggPublicKey: Uint8Array = new Uint8Array(0),
+  msg?: Uint8Array,
+  extraIn: Uint8Array = new Uint8Array(0),
+  rand: Uint8Array = randomBytes(32)
+): Nonces {
   abytes(publicKey, PUBKEY_LEN);
   abytesOptional(secretKey, 32);
   abytes(aggPublicKey);
@@ -425,7 +425,7 @@ export function nonceGen(
   return {
     secret: SecretNonce.encode({ k1, k2, publicKey }),
     public: PubNonce.encode({ R1: mulBase(k1), R2: mulBase(k2) }),
-  } as TRet<Nonces>;
+  } as Nonces;
 }
 
 /**
@@ -450,7 +450,7 @@ export function nonceGen(
  * ]);
  * ```
  */
-export function nonceAggregate(pubNonces: TArg<Uint8Array[]>): TRet<Uint8Array> {
+export function nonceAggregate(pubNonces: Uint8Array[]): Uint8Array {
   abytesArray(pubNonces, 66);
   // BIP327 NonceAgg input: "The number u of pubnonces with 0 < u < 2^32".
   // cbytes_ext uses bytes(33, 0) as the infinity sentinel for summed real contributions,
@@ -470,7 +470,7 @@ export function nonceAggregate(pubNonces: TArg<Uint8Array[]>): TRet<Uint8Array> 
       throw new InvalidContributionErr(i, 'pubnonce');
     }
   }
-  return PubNonce.encode({ R1, R2 }) as TRet<Uint8Array>;
+  return PubNonce.encode({ R1, R2 }) as Uint8Array;
 }
 
 // Class allows us re-use pre-computed stuff
@@ -696,7 +696,7 @@ export class Session {
    * @throws If the input is invalid, such as wrong array sizes or malformed
    * signatures. {@link Error}
    */
-  partialSigAgg(partialSigs: TArg<Uint8Array[]>): TRet<Uint8Array> {
+  partialSigAgg(partialSigs: Uint8Array[]): Uint8Array {
     abytesArray(partialSigs, 32);
     // BIP327 PartialSigAgg consumes psig_1..u for the same u signers in session_ctx. Accepting
     // fewer or more scalars would return a signature-shaped value for a different equation.
@@ -714,15 +714,15 @@ export class Session {
     }
     const g = evenScalar(Q, _1n);
     s = Fn.add(s, Fn.mul(e, Fn.mul(g, tweakAcc))); // s + e * g * tweakAcc
-    return concatBytes(pointToBytes(R), Fn.toBytes(s)) as TRet<Uint8Array>;
+    return concatBytes(pointToBytes(R), Fn.toBytes(s)) as Uint8Array;
   }
 }
 
 const deterministicNonceHash = (
-  secret: TArg<Uint8Array>,
-  aggOtherNonce: TArg<Uint8Array>,
-  aggPublicKey: TArg<Uint8Array>,
-  msg: TArg<Uint8Array>,
+  secret: Uint8Array,
+  aggOtherNonce: Uint8Array,
+  aggPublicKey: Uint8Array,
+  msg: Uint8Array,
   i: number
 ): bigint =>
   taggedInt(
@@ -771,15 +771,15 @@ const deterministicNonceHash = (
  * ```
  */
 export function deterministicSign(
-  secret: TArg<Uint8Array>,
-  aggOtherNonce: TArg<Uint8Array>,
-  publicKeys: TArg<Uint8Array[]>,
-  msg: TArg<Uint8Array>,
-  tweaks: TArg<Uint8Array[]> = [],
+  secret: Uint8Array,
+  aggOtherNonce: Uint8Array,
+  publicKeys: Uint8Array[],
+  msg: Uint8Array,
+  tweaks: Uint8Array[] = [],
   isXonly: boolean[] = [],
-  rand?: TArg<Uint8Array>,
+  rand?: Uint8Array,
   fastSign = false
-): TRet<DetNonce> {
+): DetNonce {
   abytes(secret, 32);
   abytes(aggOtherNonce, 66);
   abytesArray(publicKeys, PUBKEY_LEN);
@@ -799,5 +799,5 @@ export function deterministicSign(
   const aggNonce = nonceAggregate([publicNonce, aggOtherNonce]);
   const session = new Session(aggNonce, publicKeys, msg, tweaks, isXonly);
   const partialSig = session.sign(secretNonce, secret, fastSign);
-  return { publicNonce, partialSig } as TRet<DetNonce>;
+  return { publicNonce, partialSig } as DetNonce;
 }

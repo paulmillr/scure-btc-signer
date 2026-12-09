@@ -9,7 +9,7 @@ import {
   PRECISION,
   Transaction,
 } from './transaction.ts';
-import { NETWORK, type BTC_NETWORK, type TArg, type TRet } from './utils.ts';
+import { NETWORK, type BTC_NETWORK } from './utils.ts';
 
 // Be friendly to bad ECMAScript parsers by not using bigint literals.
 const _0n = /* @__PURE__ */ BigInt(0);
@@ -315,18 +315,18 @@ const parseRawTx = (raw: string, txid: string): void => {
   });
   if (tx.id !== txid) throw new EsploraError(`wrong raw txid, expected ${txid} got ${tx.id}`);
 };
-const validateOpts = <T extends object>(opts: TArg<T>): TRet<T> => {
+const validateOpts = <T extends object>(opts: T): T => {
   if (opts !== undefined && !packedUtils.isPlainObject(opts))
     throw new EsploraError(`"opts" expected object or undefined, got type=${typeof opts}`);
-  return { ...opts } as TRet<T>;
+  return { ...opts } as T;
 };
-const validateScanOpts = <T extends { concurrency?: number }>(opts: TArg<T>): TRet<T> => {
+const validateScanOpts = <T extends { concurrency?: number }>(opts: T): T => {
   const res = validateOpts<T>(opts);
   if (res.concurrency !== undefined)
     res.concurrency = validatePositiveInt(res.concurrency, 'concurrency');
   return res;
 };
-const validateTransfersOpts = (opts: TArg<TransfersOpts>): TRet<TransfersOpts> => {
+const validateTransfersOpts = (opts: TransfersOpts): TransfersOpts => {
   const res = validateScanOpts<TransfersOpts>(opts);
   if (res.fromBlock !== undefined) res.fromBlock = validateUint(res.fromBlock, 'fromBlock');
   if (res.toBlock !== undefined) res.toBlock = validateUint(res.toBlock, 'toBlock');
@@ -340,11 +340,11 @@ const validateTransfersOpts = (opts: TArg<TransfersOpts>): TRet<TransfersOpts> =
     throw new EsploraError(`"onProgress" expected function, got type=${typeof res.onProgress}`);
   return res;
 };
-const validateHistoryOpts = (opts: TArg<HistoryOpts>): TRet<HistoryOpts> => {
+const validateHistoryOpts = (opts: HistoryOpts): HistoryOpts => {
   const res = validateTransfersOpts(opts) as HistoryOpts;
   if (res.order !== undefined && res.order !== 'newest' && res.order !== 'oldest')
     throw new EsploraError(`"order" expected 'newest' | 'oldest', got type=${typeof res.order}`);
-  return res as TRet<HistoryOpts>;
+  return res as HistoryOpts;
 };
 const throwIfAborted = (signal: AbortSignal | undefined, name: string): void => {
   if (signal && signal.aborted) throw signal.reason ?? new EsploraError(`${name}: aborted`);

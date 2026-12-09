@@ -1,5 +1,4 @@
 /*! scure-btc-signer - MIT License (c) 2022 Paul Miller (paulmillr.com) */
-import type { TArg, TRet } from './utils.ts';
 import {
   compareBytes,
   concatBytes,
@@ -39,16 +38,14 @@ export { filterTaproot, selectUTXO } from './utxo.ts';
  * ```
  */
 // Convenience subset; import from `./utils.ts` when you need the full helper surface.
-export const utils: TRet<
-  Readonly<{
-    isBytes: (a: unknown) => a is Uint8Array;
-    concatBytes: (...arrays: TArg<Uint8Array[]>) => TRet<Uint8Array>;
-    compareBytes: typeof compareBytes;
-    pubSchnorr: (priv: TArg<Uint8Array>) => TRet<Uint8Array>;
-    randomPrivateKeyBytes: () => TRet<Uint8Array>;
-    taprootTweakPubkey: typeof taprootTweakPubkey;
-  }>
-> = /* @__PURE__ */ (() =>
+export const utils: Readonly<{
+  isBytes: (a: unknown) => a is Uint8Array;
+  concatBytes: (...arrays: Uint8Array[]) => Uint8Array;
+  compareBytes: typeof compareBytes;
+  pubSchnorr: (priv: Uint8Array) => Uint8Array;
+  randomPrivateKeyBytes: () => Uint8Array;
+  taprootTweakPubkey: typeof taprootTweakPubkey;
+}> = /* @__PURE__ */ (() =>
   Object.freeze({
     isBytes,
     concatBytes,

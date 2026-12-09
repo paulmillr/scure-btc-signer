@@ -30,8 +30,6 @@ import {
   concatBytes,
   equalBytes,
   isBytes,
-  type TArg,
-  type TRet,
   validateObject,
 } from './utils.ts';
 
@@ -56,7 +54,7 @@ const EMPTY_OUTPUT: P.UnwrapCoder<typeof RawOutput> = {
  */
 export const toVsize = (weight: number): number => Math.ceil(weight / 4);
 
-const stripCodeSeparator = (script: TArg<Bytes>): TRet<Bytes> => {
+const stripCodeSeparator = (script: Bytes): Bytes => {
   // Reuse Script's raw pushdata-length parser here. Legacy sighash must remove
   // only actual OP_CODESEPARATOR opcodes while preserving every other original
   // byte, because semantic decode/re-encode would change the signed digest.
@@ -81,9 +79,9 @@ const stripCodeSeparator = (script: TArg<Bytes>): TRet<Bytes> => {
     i += len;
     if (i > script.length) throw new Error('Unexpected end of script');
   }
-  if (start === 0) return script as TRet<Bytes>;
+  if (start === 0) return script as Bytes;
   if (start < script.length) out.push(script.subarray(start));
-  return (out.length ? concatBytes(...out) : P.EMPTY) as TRet<Bytes>;
+  return (out.length ? concatBytes(...out) : P.EMPTY) as Bytes;
 };
 
 // @scure/bip32 interface
@@ -285,10 +283,10 @@ export const SigHashNames = /* @__PURE__ */ (() => Object.freeze(u.reverseObject
 export type SigHash = u.ValueOf<typeof SigHash>;
 
 function getTaprootKeys(
-  privKey: TArg<Bytes>,
-  pubKey: TArg<Bytes>,
-  internalKey: TArg<Bytes>,
-  merkleRoot: TArg<Bytes> = P.EMPTY
+  privKey: Bytes,
+  pubKey: Bytes,
+  internalKey: Bytes,
+  merkleRoot: Bytes = P.EMPTY
 ) {
   if (equalBytes(internalKey, pubKey)) {
     privKey = u.taprootTweakPrivKey(privKey, merkleRoot);
@@ -311,10 +309,10 @@ export type TransactionInputRequired = {
 };
 
 // Force check amount/script
-function outputBeforeSign(i: TArg<psbt.TransactionOutput>): TRet<psbt.TransactionOutputRequired> {
+function outputBeforeSign(i: psbt.TransactionOutput): psbt.TransactionOutputRequired {
   if (i.script === undefined || i.amount === undefined)
     throw new Error('Transaction/output: script and amount required');
-  return { script: i.script, amount: i.amount } as TRet<psbt.TransactionOutputRequired>;
+  return { script: i.script, amount: i.amount } as psbt.TransactionOutputRequired;
 }
 
 // Force check index/txid/sequence
@@ -334,7 +332,7 @@ function outputBeforeSign(i: TArg<psbt.TransactionOutput>): TRet<psbt.Transactio
  * });
  * ```
  */
-export function inputBeforeSign(i: TArg<psbt.TransactionInput>): TRet<TransactionInputRequired> {
+export function inputBeforeSign(i: psbt.TransactionInput): TransactionInputRequired {
   validateObject(i as Record<string, any>, {}, {}, 'i');
   if (i.txid === undefined || i.index === undefined)
     throw new Error('Transaction/input: txid and index required');
@@ -347,7 +345,7 @@ export function inputBeforeSign(i: TArg<psbt.TransactionInput>): TRet<Transactio
   // This helper is the public "normalize for signing" boundary, so reuse RawInput's existing
   // wire-shape checks here instead of letting malformed runtime field types fail much later.
   RawInput.encode(res);
-  return res as TRet<TransactionInputRequired>;
+  return res as TransactionInputRequired;
 }
 type ExtensionMap = { unknown?: unknown[]; proprietary?: unknown[] };
 const cleanExtensions = <T extends ExtensionMap>(
@@ -389,7 +387,7 @@ const cleanTxModifiable = (value: number | undefined, mode: Unknowns): number | 
 };
 
 function cleanFinalInput(
-  i: TArg<PSBTInputs>,
+  i: PSBTInputs,
   unknownMode: Unknowns = 'strip',
   proprietaryMode: Unknowns = 'strip'
 ) {
@@ -449,7 +447,7 @@ const normalizeUnknowns = (
   return mode || alias || fallback;
 };
 
-function validateOpts(opts: TArg<TxOpts>): TRet<Readonly<TxOpts>> {
+function validateOpts(opts: TxOpts): Readonly<TxOpts> {
   if (opts !== undefined) validateObject(opts as Record<string, any>, {}, {}, 'opts');
 
   const _opts = {
@@ -516,10 +514,10 @@ function validateOpts(opts: TArg<TxOpts>): TRet<Readonly<TxOpts>> {
         throw new Error(`wrong script=${s} (${typeof s})`);
     }
   }
-  return Object.freeze(_opts) as TRet<Readonly<TxOpts>>;
+  return Object.freeze(_opts) as Readonly<TxOpts>;
 }
 
-function checkTaprootInputCommitments(input: TArg<PSBTInputs>, prevScript: TArg<Bytes>): void {
+function checkTaprootInputCommitments(input: PSBTInputs, prevScript: Bytes): void {
   const output = _WitnessOutScript.decode(prevScript);
   const hasTaprootCommitments =
     input.tapInternalKey !== undefined ||
@@ -532,11 +530,7 @@ function checkTaprootInputCommitments(input: TArg<PSBTInputs>, prevScript: TArg<
     return;
   }
 
-  const checkOutputKey = (
-    internalKey: TArg<Bytes>,
-    merkleRoot: TArg<Bytes>,
-    parity?: number
-  ): void => {
+  const checkOutputKey = (internalKey: Bytes, merkleRoot: Bytes, parity?: number): void => {
     const [outputKey, outputParity] = u.taprootTweakPubkey(internalKey, merkleRoot);
     if (!equalBytes(outputKey, output.pubkey))
       throw new Error('validateInput: Taproot commitment does not match previous output');
@@ -571,7 +565,7 @@ function checkTaprootInputCommitments(input: TArg<PSBTInputs>, prevScript: TArg<
 }
 
 const LOCKTIME_THRESHOLD = 500_000_000;
-function validateRequiredLocktimes(input: TArg<PSBTInputs>): void {
+function validateRequiredLocktimes(input: PSBTInputs): void {
   const height = input.requiredHeightLocktime;
   if (height !== undefined) {
     anumber(height, 'requiredHeightLocktime');
@@ -590,10 +584,7 @@ function validateRequiredLocktimes(input: TArg<PSBTInputs>): void {
   }
 }
 
-function resolvePSBTLocktime(
-  inputs: TArg<readonly PSBTInputs[]>,
-  fallback = DEFAULT_LOCKTIME
-): number {
+function resolvePSBTLocktime(inputs: readonly PSBTInputs[], fallback = DEFAULT_LOCKTIME): number {
   let height = DEFAULT_LOCKTIME;
   let time = DEFAULT_LOCKTIME;
   let hasRequirements = false;
@@ -618,10 +609,7 @@ function resolvePSBTLocktime(
 }
 
 // NOTE: we cannot do this inside PSBTInput coder, because there is no index/txid at this point!
-function validateInput(
-  i: TArg<psbt.TransactionInput>,
-  disableScriptCheck = false
-): TRet<PSBTInputs> {
+function validateInput(i: psbt.TransactionInput, disableScriptCheck = false): PSBTInputs {
   validateObject(i as Record<string, any>, {}, {}, 'i');
   const _i = i as PSBTInputs;
   validateRequiredLocktimes(_i);
@@ -668,7 +656,7 @@ function validateInput(
     checkScript(prevOut.script, _i.redeemScript, _i.witnessScript);
     checkTaprootInputCommitments(_i, prevOut.script);
   }
-  return _i as TRet<PSBTInputs>;
+  return _i as PSBTInputs;
 }
 
 /** Canonical PSBT input shape used by the coder layer. */
@@ -679,10 +667,10 @@ export type PSBTOutputs = psbt.PSBTKeyMapKeys<typeof psbt.PSBTOutput>;
 
 type InputSignature = { sighash: number; taproot: boolean; scriptPath: boolean };
 
-const inputSignatures = (input: TArg<PSBTInputs>): InputSignature[] => {
+const inputSignatures = (input: PSBTInputs): InputSignature[] => {
   const _input = input as PSBTInputs;
   const res: InputSignature[] = [];
-  const add = (signature: TArg<Bytes>, taproot: boolean, scriptPath = false) => {
+  const add = (signature: Bytes, taproot: boolean, scriptPath = false) => {
     const sig = signature as Bytes;
     if (!sig.length) return;
     // Taproot's 64-byte encoding omits the SIGHASH_DEFAULT byte; every other PSBT signature
@@ -718,7 +706,7 @@ const inputSignedKeys = {
  * getPrevOut({ witnessUtxo: { amount: 1n, script: new Uint8Array([0x51]) } });
  * ```
  */
-export function getPrevOut(input: TArg<psbt.TransactionInput>): P.UnwrapCoder<typeof RawOutput> {
+export function getPrevOut(input: psbt.TransactionInput): P.UnwrapCoder<typeof RawOutput> {
   validateObject(input as Record<string, any>, {}, {}, 'input');
   const _input = input as PSBTInputs;
   if (_input.nonWitnessUtxo) {
@@ -771,13 +759,13 @@ export function getPrevOut(input: TArg<psbt.TransactionInput>): P.UnwrapCoder<ty
  * ```
  */
 export function normalizeInput(
-  i: TArg<psbt.TransactionInputUpdate>,
-  cur?: TArg<PSBTInputs>,
-  allowedFields?: TArg<readonly (keyof PSBTInputs)[]>,
+  i: psbt.TransactionInputUpdate,
+  cur?: PSBTInputs,
+  allowedFields?: readonly (keyof PSBTInputs)[],
   disableScriptCheck = false,
   unknown: Unknowns | boolean = 'strip',
   proprietary: Unknowns | boolean = 'strip'
-): TRet<PSBTInputs> {
+): PSBTInputs {
   validateObject(i as Record<string, any>, {}, {}, 'i');
   if (cur !== undefined) validateObject(cur as Record<string, any>, {}, {}, 'cur');
   if (allowedFields !== undefined) u.aarray(allowedFields, 'allowedFields');
@@ -812,14 +800,12 @@ export function normalizeInput(
   // falsy values still reach the PSBT coder's validation instead of becoming valid absence.
   if (Array.isArray(res.tapLeafScript) && !res.tapLeafScript.length) delete res.tapLeafScript;
   validateRequiredLocktimes(res);
-  // Public PSBT coder surface is wrapped with TArg/TRet for TS compatibility; normalizeInput keeps
-  // the repo's historical raw internal shape and casts only at the validation boundary here.
-  psbt.PSBTInputCoder.encode(res as Parameters<typeof psbt.PSBTInputCoder.encode>[0]); // Validates that everything is correct at this point
+  psbt.PSBTInputCoder.encode(res); // Validates that everything is correct at this point
 
   // Direct construction and UTXO selection consume nonWitnessUtxo amounts without crossing a
   // PSBT serialization boundary. Enforce the same outpoint binding here so a mismatched previous
   // transaction cannot understate a legacy input amount and turn the difference into mining fees.
-  return validateInput(res as TArg<psbt.TransactionInput>, disableScriptCheck);
+  return validateInput(res as psbt.TransactionInput, disableScriptCheck);
 }
 
 /**
@@ -846,11 +832,11 @@ export function normalizeInput(
  * });
  * ```
  */
-export function getInputType(input: TArg<psbt.TransactionInput>, allowLegacyWitnessUtxo = false) {
+export function getInputType(input: psbt.TransactionInput, allowLegacyWitnessUtxo = false) {
   const _input = input as PSBTInputs;
   let txType = 'legacy';
   let defaultSighash: number = SignatureHash.ALL;
-  const prevOut = getPrevOut(_input as TArg<psbt.TransactionInput>);
+  const prevOut = getPrevOut(_input as psbt.TransactionInput);
   const first = _WitnessOutScript.decode(prevOut.script);
   let type = first.type;
   let cur = first;
@@ -1103,7 +1089,7 @@ export class Transaction {
         psbt.cleanPSBTFields(
           PSBTVersion,
           psbt.PSBTInput,
-          validateInput(i, this.opts.disableScriptCheck) as TArg<PSBTInputs>
+          validateInput(i, this.opts.disableScriptCheck) as PSBTInputs
         ),
         this.opts.unknown!,
         this.opts.proprietary!
@@ -1137,12 +1123,12 @@ export class Transaction {
           version: this.version,
           lockTime: this.lockTime,
           inputs: this.inputs
-            .map((i) => inputBeforeSign(i as TArg<psbt.TransactionInput>))
+            .map((i) => inputBeforeSign(i as psbt.TransactionInput))
             .map((i) => ({
               ...i,
               finalScriptSig: P.EMPTY,
             })),
-          outputs: this.outputs.map((o) => outputBeforeSign(o as TArg<psbt.TransactionOutput>)),
+          outputs: this.outputs.map((o) => outputBeforeSign(o as psbt.TransactionOutput)),
         })
       );
       delete global.fallbackLocktime;
@@ -1210,7 +1196,7 @@ export class Transaction {
   private cleanFinalInput(input: PSBTInputs): void {
     // Core preserves producer policy during finalization. Once cleanup makes signatures opaque,
     // signStatus conservatively locks transaction mutation until the input is explicitly reopened.
-    cleanFinalInput(input as TArg<PSBTInputs>, this.opts.unknown!, this.opts.proprietary!);
+    cleanFinalInput(input as PSBTInputs, this.opts.unknown!, this.opts.proprietary!);
     if (this.global.txModifiable !== undefined)
       this.global.txModifiable = cleanTxModifiable(this.global.txModifiable, this.opts.unknown!);
   }
@@ -1385,7 +1371,7 @@ export class Transaction {
       // A full previous transaction is only a trusted amount/script commitment after its txid and
       // selected output have been checked against the unsigned transaction. Also cross-check a
       // redundant witnessUtxo when one is present.
-      validateInput(input as TArg<psbt.TransactionInput>, this.opts.disableScriptCheck);
+      validateInput(input as psbt.TransactionInput, this.opts.disableScriptCheck);
     }
   }
   getInput(idx: number): psbt.TransactionInput {
@@ -1396,7 +1382,7 @@ export class Transaction {
     return this.inputs.length;
   }
   // Modification
-  addInput(input: TArg<psbt.TransactionInputUpdate>, _ignoreSignStatus = false): number {
+  addInput(input: psbt.TransactionInputUpdate, _ignoreSignStatus = false): number {
     validateObject(input as Record<string, any>, {}, {}, 'input');
     cleanExtensions(input as ExtensionMap, this.opts.unknown!, this.opts.proprietary!, true);
     this.requireTxModifiable(0b001, 'inputs');
@@ -1425,11 +1411,7 @@ export class Transaction {
     this.inputs.push(normalized);
     return this.inputs.length - 1;
   }
-  updateInput(
-    idx: number,
-    input: TArg<psbt.TransactionInputUpdate>,
-    _ignoreSignStatus = false
-  ): void {
+  updateInput(idx: number, input: psbt.TransactionInputUpdate, _ignoreSignStatus = false): void {
     this.checkInputIdx(idx);
     cleanExtensions(input as ExtensionMap, this.opts.unknown!, this.opts.proprietary!, true);
     let allowedFields: (keyof PSBTInputs)[] | undefined;
@@ -1501,7 +1483,7 @@ export class Transaction {
     return this.outputs.length;
   }
   private normalizeOutput(
-    o: TArg<psbt.TransactionOutputUpdate>,
+    o: psbt.TransactionOutputUpdate,
     cur?: PSBTOutputs,
     allowedFields?: readonly (keyof typeof psbt.PSBTOutput)[]
   ): PSBTOutputs {
@@ -1534,7 +1516,7 @@ export class Transaction {
     if (!this.opts.disableScriptCheck) checkScript(res.script, res.redeemScript, res.witnessScript);
     return res;
   }
-  addOutput(o: TArg<psbt.TransactionOutputUpdate>, _ignoreSignStatus = false): number {
+  addOutput(o: psbt.TransactionOutputUpdate, _ignoreSignStatus = false): number {
     cleanExtensions(o as ExtensionMap, this.opts.unknown!, this.opts.proprietary!, true);
     this.requireTxModifiable(0b010, 'outputs');
     const status = _ignoreSignStatus ? undefined : this.signStatus();
@@ -1546,11 +1528,7 @@ export class Transaction {
     this.outputs.push(cloneDeep(this.normalizeOutput(o)));
     return this.outputs.length - 1;
   }
-  updateOutput(
-    idx: number,
-    output: TArg<psbt.TransactionOutputUpdate>,
-    _ignoreSignStatus = false
-  ): void {
+  updateOutput(idx: number, output: psbt.TransactionOutputUpdate, _ignoreSignStatus = false): void {
     this.checkOutputIdx(idx);
     cleanExtensions(output as ExtensionMap, this.opts.unknown!, this.opts.proprietary!, true);
     let allowedFields = undefined;
@@ -1758,11 +1736,11 @@ export class Transaction {
     this.checkInputIdx(idx);
     this.validatePrevoutsForSigning();
     const input = validateInput(
-      this.inputs[idx] as TArg<psbt.TransactionInput>,
+      this.inputs[idx] as psbt.TransactionInput,
       this.opts.disableScriptCheck
     );
     const inputType = getInputType(
-      input as TArg<psbt.TransactionInput>,
+      input as psbt.TransactionInput,
       this.opts.allowLegacyWitnessUtxo
     );
     const canSign = (privateKey: Bytes): boolean => {
@@ -2285,7 +2263,7 @@ export class Transaction {
       // A final satisfaction supersedes partial signatures and transient signing metadata. This
       // also avoids manufacturing a contradictory final+partial input from two valid PSBTs.
       if (currentFinal || otherFinal)
-        cleanFinalInput(combined as TArg<PSBTInputs>, opts.unknown!, opts.proprietary!);
+        cleanFinalInput(combined as PSBTInputs, opts.unknown!, opts.proprietary!);
       return cloneDeep(
         normalizeInput(
           combined,
@@ -2347,14 +2325,14 @@ export class Transaction {
  * PSBTCombine([psbt, psbt]);
  * ```
  */
-export function PSBTCombine(psbts: TArg<Bytes[]>, opts: TArg<TxOpts> = {}): TRet<Bytes> {
+export function PSBTCombine(psbts: Bytes[], opts: TxOpts = {}): Bytes {
   if (!psbts || !Array.isArray(psbts) || !psbts.length)
     throw new Error('PSBTCombine: wrong PSBT list');
   // Options affect both map cleanup during combination and the encoding of the returned PSBT.
   const combineOpts = opts as TxOpts;
   const tx = Transaction.fromPSBT(psbts[0], combineOpts);
   for (let i = 1; i < psbts.length; i++) tx.combine(Transaction.fromPSBT(psbts[i], tx.opts));
-  return tx.toPSBT(combineOpts.PSBTVersion) as TRet<Bytes>;
+  return tx.toPSBT(combineOpts.PSBTVersion) as Bytes;
 }
 
 // Copy-pasted from bip32 derive, maybe do something like 'bip32.parsePath'?
