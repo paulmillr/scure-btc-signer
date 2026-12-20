@@ -4935,6 +4935,19 @@ it('bip174jsCompat serializes zero-count PSBT maps without phantom inputs', () =
   deepStrictEqual(emptyV2.outputs.length, 0);
 });
 
+it('GH-147: rejects extra trailing 0x00 byte after PSBTv0 output maps', () => {
+  const tx = new btc.Transaction({ allowUnknownOutputs: true });
+  tx.addInput({ txid: new Uint8Array(32), index: 0 });
+  tx.addOutput({ script: Uint8Array.of(btc.OP.TRUE), amount: 1n });
+  const valid = tx.toPSBT(0);
+  deepStrictEqual(btc.Transaction.fromPSBT(valid, { allowUnknownOutputs: true }).outputsLength, 1);
+
+  const trailingZero = new Uint8Array(valid.length + 1);
+  trailingZero.set(valid);
+  trailingZero[valid.length] = 0x00;
+  throws(() => btc.Transaction.fromPSBT(trailingZero, { allowUnknownOutputs: true }), /Unexpected outputs left/);
+});
+
 it('GH-101: TAP_BIP32_DERIVATION', () => {
   const opts = {};
   const privKey = hex.decode('0101010101010101010101010101010101010101010101010101010101010101');

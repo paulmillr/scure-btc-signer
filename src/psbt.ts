@@ -878,7 +878,7 @@ function validatePSBT(tx: P.UnwrapCoder<PSBTRaw>): P.UnwrapCoder<PSBTRaw> {
   const outputsLeft = tx.outputs.slice(outputCount);
   if (
     outputsLeft.length > 1 ||
-    (outputsLeft.length && (version !== 0 || Object.keys(outputsLeft[0]).length))
+    (outputsLeft.length && (version !== 0 || outputCount !== 0 || Object.keys(outputsLeft[0]).length))
   )
     throw new Error(`Unexpected outputs left in tx=${outputsLeft}`);
   return tx;
